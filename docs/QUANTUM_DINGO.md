@@ -78,7 +78,28 @@ payment + stake, base address `addr_test1qr40efc9d7…`, 10 000 tADA at `703ad60
 - **P4 dApp parity**: test-dApp enable/getUtxos/signTx on dingo, CIP-103 batch, optional signData
   note, Plutus V4 test.
 
-## 5. Open questions / risks
+## 5. P0 results (2026-12-23)
+
+Probe: build + ML-DSA-44 sign + submit from the drip wallet against MiniBF at `127.0.0.1:3040`
+(both variants: Dijkstra body with map outputs, Conway body with array outputs; witness set key 0 =
+tag-258 set of `[vkeyObject, sigObject]`, signature over `blake2b_256(body)`, tx form
+`[body, wits, true, null]`).
+
+| Check | Result |
+|---|---|
+| CORS from an extension origin | ✅ `OPTIONS /tx/submit` → 204, `Access-Control-Allow-Origin: *`, `Allow-Headers: content-type, project_id, …`; GET same. No node change needed. |
+| MiniBF submit path | ✅ both variants parsed by MiniBF (`/tx/submit` → correct `txId` = `blake2b_256(body)`), rejected only with `Mempool rejected: all inputs are spent` — the faucet UTxO `703ad603…:0` is reserved by the in-flight pool-registration tx `ea09f4f0…` (9390 B) submitted by the Gerolamo session at 18:59:14 UTC and forwarded to relay-1 (acked). |
+| Conway body accepted by the decoder | ✅ source: `gouroboros/ledger/dijkstra/dijkstra.go` (pq-prototype, `DijkstraTransactionOutput.UnmarshalCBOR`): array-form (Alonzo) **and** map-form outputs both decode; tx struct is `[body, witnessSet, is_valid, aux]`; tx id = blake2b-256(body). So a Bob/buildooor Conway body should be decodable — **on-chain proof still pending** (see below). |
+| On-chain confirmation | ⛔ **blocked**: the devnet stopped producing blocks after slot 467915 / blockNo 22038 (18:55:07 UTC). Confirmed via relay-1 ChainSync probe (`findIntersect` → server tip 467915 at 19:12:45 UTC), the faucet `/api/status` (`tip_slot 467915`) and MiniBF. Nothing can land until Dingo's producers resume. |
+
+Re-run once blocks resume: `bun p0.ts dijkstra 1000000000` then `bun p0.ts conway 1000000000` — the
+script auto-picks the largest wallet UTxO (the reg-tx change), prints txId/size/fee and submits.
+Probe script + saved txs: scratch `pqprobe/p0.ts`, `p0-dijkstra.json`, `p0-conway.json`.
+
+Consequence for P1: no Dijkstra-era body builder is needed if the Conway body lands; the work is
+PQ-capable witnesses + witness-size fee (G4/G5) + the Bob-side network/keyring changes.
+
+## 6. Open questions / risks
 
 - **Conway vs Dijkstra body acceptance** by Dingo (P0 decides whether buildooor needs a new era
   path or just witness/fee fixes).
