@@ -89,20 +89,22 @@ tag-258 set of `[vkeyObject, sigObject]`, signature over `blake2b_256(body)`, tx
 |---|---|
 | CORS from an extension origin | ✅ `OPTIONS /tx/submit` → 204, `Access-Control-Allow-Origin: *`, `Allow-Headers: content-type, project_id, …`; GET same. No node change needed. |
 | MiniBF submit path | ✅ both variants parsed by MiniBF (`/tx/submit` → correct `txId` = `blake2b_256(body)`), rejected only with `Mempool rejected: all inputs are spent` — the faucet UTxO `703ad603…:0` is reserved by the in-flight pool-registration tx `ea09f4f0…` (9390 B) submitted by the Gerolamo session at 18:59:14 UTC and forwarded to relay-1 (acked). |
-| Conway body accepted by the decoder | ✅ source: `gouroboros/ledger/dijkstra/dijkstra.go` (pq-prototype, `DijkstraTransactionOutput.UnmarshalCBOR`): array-form (Alonzo) **and** map-form outputs both decode; tx struct is `[body, witnessSet, is_valid, aux]`; tx id = blake2b-256(body). So a Bob/buildooor Conway body should be decodable — **on-chain proof still pending** (see below). |
-| On-chain confirmation | ⛔ **blocked**: the devnet stopped producing blocks after slot 467915 / blockNo 22038 (18:55:07 UTC). Confirmed via relay-1 ChainSync probe (`findIntersect` → server tip 467915 at 19:12:45 UTC), the faucet `/api/status` (`tip_slot 467915`) and MiniBF. Nothing can land until Dingo's producers resume. |
+| Conway body accepted by the decoder + **on chain** | ✅ source: `gouroboros/ledger/dijkstra/dijkstra.go` (pq-prototype, `DijkstraTransactionOutput.UnmarshalCBOR`): array-form (Alonzo) **and** map-form outputs both decode; tx struct is `[body, witnessSet, is_valid, aux]`; tx id = blake2b-256(body). **Live proof:** Conway-style body (array outputs) confirmed in block **28278** / slot **593839**, tx `9b159dcf…ab56` (3939 B, fee 328 697) — same as the Dijkstra-style body confirmed earlier in block **23605** / slot **500692**, tx `9efa9dac…fdfc` (3947 B, fee 329 049). No Dijkstra-era writer is needed. |
+| Stall history | The VM 106 node halted sync at 02:41 UTC on block 495 879 (ledger-ts fixed-`Hash32` witness decode: `length was: 1316`); it recovered and caught up; the dijkstra tx that had been waiting in mempool landed at slot 500 692. |
 
-Re-run once blocks resume: `bun p0.ts dijkstra 1000000000` then `bun p0.ts conway 1000000000` — the
-script auto-picks the largest wallet UTxO (the reg-tx change), prints txId/size/fee and submits.
-Probe script + saved txs: scratch `pqprobe/p0.ts`, `p0-dijkstra.json`, `p0-conway.json`.
+Implemented after P0: **`quantum-dingo` network option** in Bob — `Network` union + the three network selectors
+(`Dashboard.tsx`, `ProviderSettings.tsx`, `Settings.tsx`), `genesisInfosFor` case (`systemStartPosixMs`
+1 797 584 192 000, 1 s slots, `startSlotNo` 0), `bech32Network` → testnet, `ledgerNetwork` magic 165,
+Blockfrost base URL `https://qdexplorer.onchainapps.io/api/v0` (keyless: project id optional on
+quantum-dingo only, still required everywhere else). `test/quantumDingo.test.ts` pins it; full
+suite 417 tests (413 pass / 4 skip), build green.
 
-Consequence for P1: no Dijkstra-era body builder is needed if the Conway body lands; the work is
-PQ-capable witnesses + witness-size fee (G4/G5) + the Bob-side network/keyring changes.
+Consequence for P1: no Dijkstra-era body builder is needed (Conway body lands); the work is
+PQ-capable witnesses + witness-size fee (G4/G5) + the Bob-side PQ keyring.
 
 ## 6. Open questions / risks
 
-- **Conway vs Dijkstra body acceptance** by Dingo (P0 decides whether buildooor needs a new era
-  path or just witness/fee fixes).
+- **Conway vs Dijkstra body acceptance** by Dingo — resolved by P0: the Conway body lands; no new era path.
 - **Upstream release latency**: the PQ witness change is in ledger-ts, not Bob; until a release
   lands Bob would pin a fork or carry the existing `patches/` mechanism.
 - **Bob is pinned to buildooor 0.2.10 / ledger-ts 0.5.6** (with the totCollateral patch). Current

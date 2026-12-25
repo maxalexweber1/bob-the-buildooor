@@ -10,7 +10,7 @@ import { ProviderBadge, card } from './ui';
 import { ensureHostPermission } from '../shared/providerPermissions';
 import { useWalletData } from './store';
 
-const NETWORKS: Network[] = ['preview', 'preprod', 'mainnet'];
+const NETWORKS: Network[] = ['preview', 'preprod', 'mainnet', 'quantum-dingo'];
 const PROVIDERS: ProviderKind[] = ['blockfrost', 'koios', 'ogmios'];
 
 export function ProviderSettings() {

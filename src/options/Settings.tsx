@@ -8,7 +8,7 @@ import type { Network } from '../background/provider/IChainProvider';
 import type { HistoryBackend, ProviderKind } from '../background/provider/index';
 import { ensureHostPermission } from '../shared/providerPermissions';
 
-const NETWORKS: Network[] = ['preview', 'preprod', 'mainnet'];
+const NETWORKS: Network[] = ['preview', 'preprod', 'mainnet', 'quantum-dingo'];
 const PROVIDERS: ProviderKind[] = ['blockfrost', 'koios', 'ogmios'];
 
 export function Settings() {

@@ -14,8 +14,8 @@ import { fromHex } from './crypto/encoding';
 
 export type Network = 'mainnet' | 'testnet';
 
-/** Bech32 address network for a chain network — preview & preprod both use the `addr_test` prefix. */
-export function bech32Network(chain: 'mainnet' | 'preview' | 'preprod'): Network {
+/** Bech32 address network for a chain network — preview, preprod & quantum-dingo use the `addr_test` prefix. */
+export function bech32Network(chain: 'mainnet' | 'preview' | 'preprod' | 'quantum-dingo'): Network {
   return chain === 'mainnet' ? 'mainnet' : 'testnet';
 }
 

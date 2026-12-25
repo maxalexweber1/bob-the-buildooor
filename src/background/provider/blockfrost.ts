@@ -64,11 +64,12 @@ export class BlockfrostProvider implements IChainProvider {
   private readonly headers: Record<string, string>;
   private readonly timeoutMs: number;
 
-  constructor(network: Network, projectId: string, opts: { timeoutMs?: number | undefined } = {}) {
-    if (!projectId) throw new Error('blockfrost: projectId is required');
+  constructor(network: Network, projectId?: string | undefined, opts: { timeoutMs?: number | undefined } = {}) {
+    // The Quantum Dingo MiniBF needs no API key; every other network's Blockfrost does.
+    if (!projectId && network !== 'quantum-dingo') throw new Error('blockfrost: projectId is required');
     this.network = network;
     this.base = BLOCKFROST_BASE_URL[network];
-    this.headers = { project_id: projectId };
+    this.headers = projectId ? { project_id: projectId } : {};
     this.timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   }
 

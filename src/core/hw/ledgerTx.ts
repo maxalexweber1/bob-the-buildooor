@@ -23,7 +23,7 @@ import { verifyHwSignature, type HwAccountKeys } from './xpubAccount';
 export const HARDENED = 0x80000000;
 
 /** Chain networks, mirroring the provider union (kept local — core stays provider-free). */
-export type HwNetwork = 'mainnet' | 'preview' | 'preprod';
+export type HwNetwork = 'mainnet' | 'preview' | 'preprod' | 'quantum-dingo';
 
 /** Ledger `Network`: networkId for Shelley addresses, protocolMagic (relevant to Byron, required). */
 export function ledgerNetwork(network: HwNetwork): { networkId: number; protocolMagic: number } {
@@ -34,6 +34,9 @@ export function ledgerNetwork(network: HwNetwork): { networkId: number; protocol
       return { networkId: 0, protocolMagic: 1 };
     case 'preview':
       return { networkId: 0, protocolMagic: 2 };
+    case 'quantum-dingo':
+      // No PQ-capable Ledger app exists yet; the correct devnet magic keeps a classical HW attempt honest.
+      return { networkId: 0, protocolMagic: 165 };
   }
 }
 

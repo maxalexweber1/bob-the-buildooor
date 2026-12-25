@@ -10,7 +10,7 @@ import { primaryButton } from './App';
 import { formatAda, shortId, TokenAvatar, ProviderBadge, card } from './ui';
 import { cip67LabelName } from '../core/cip67';
 
-const NETWORKS: Network[] = ['preview', 'preprod', 'mainnet'];
+const NETWORKS: Network[] = ['preview', 'preprod', 'mainnet', 'quantum-dingo'];
 
 export function Dashboard({ onSend }: { onSend: () => void }) {
   const { lock } = useWallet();
