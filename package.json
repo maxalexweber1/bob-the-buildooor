@@ -24,11 +24,13 @@
     "postinstall": "patch-package",
     "e2e": "npm run build && npm run build:dapp && playwright test"
   },
-  "comment": "Exact-pinned versions (no ^): a key-handling extension minimizes supply-chain drift (CLAUDE.md \u00a72). Bump deliberately. buildooor 0.2.9 ships keepRelevant (PR#12) + cardano-ledger-ts 0.5.6 (Conway certs, aux-data fixes upstreamed; only the totCollateral guard still needs patches/).",
+  "comment": "Exact-pinned versions (no ^): a key-handling extension minimizes supply-chain drift (CLAUDE.md §2). Bump deliberately. buildooor 0.2.9 ships keepRelevant (PR#12) + cardano-ledger-ts 0.5.6 (Conway certs, aux-data fixes upstreamed; only the totCollateral guard still needs patches/).",
   "dependencies": {
     "@cardano-foundation/ledgerjs-hw-app-cardano": "8.0.0",
     "@harmoniclabs/buildooor": "^0.2.10",
     "@ledgerhq/hw-transport-webhid": "6.36.0",
+    "@noble/hashes": "2.5.0",
+    "@noble/post-quantum": "0.8.0",
     "@scure/bip39": "1.6.0",
     "@trezor/connect-webextension": "9.7.3",
     "buffer": "6.0.3",
@@ -54,7 +56,7 @@
     "vite": "8.1.5",
     "vitest": "4.1.10"
   },
-  "comment2": "Supply-chain (T7.1): install scripts are blocked by default via .npmrc (ignore-scripts=true). NO package is allow-listed to run install scripts \u2014 Vite 8 uses rolldown (prebuilt native binding, no install script), so the former esbuild allow-entry is gone; every @trezor/* transitive native-build dep (protobufjs/stellar-sdk/usb/blake-hash/tiny-secp256k1) is explicitly DENIED (false) since none of it is bundled (Trezor runs popup-side on connect.trezor.io). After `npm ci`, run `npm run allow-scripts`. NOTE: ignore-scripts also blocks lifecycle/pre-post hooks (postinstall, pretest, \u2026), so patch-package can't auto-run on install \u2014 instead it is embedded directly in the `dev`/`build`/`test` commands (idempotent, ~1s) so the patches/ always apply before those flows. To apply patches manually use `npm run patch`. The patch-package dev-tree carries audit advisories but is dev-only \u2014 `npm audit --omit=dev` stays clean.",
+  "comment2": "Supply-chain (T7.1): install scripts are blocked by default via .npmrc (ignore-scripts=true). NO package is allow-listed to run install scripts — Vite 8 uses rolldown (prebuilt native binding, no install script), so the former esbuild allow-entry is gone; every @trezor/* transitive native-build dep (protobufjs/stellar-sdk/usb/blake-hash/tiny-secp256k1) is explicitly DENIED (false) since none of it is bundled (Trezor runs popup-side on connect.trezor.io). After `npm ci`, run `npm run allow-scripts`. NOTE: ignore-scripts also blocks lifecycle/pre-post hooks (postinstall, pretest, …), so patch-package can't auto-run on install — instead it is embedded directly in the `dev`/`build`/`test` commands (idempotent, ~1s) so the patches/ always apply before those flows. To apply patches manually use `npm run patch`. The patch-package dev-tree carries audit advisories but is dev-only — `npm audit --omit=dev` stays clean.",
   "lavamoat": {
     "allowScripts": {
       "@trezor/connect-webextension>@trezor/connect>@trezor/blockchain-link-utils>@trezor/protobuf>protobufjs#7.4.0": false,

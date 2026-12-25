@@ -102,6 +102,25 @@ suite 417 tests (413 pass / 4 skip), build green.
 Consequence for P1: no Dijkstra-era body builder is needed (Conway body lands); the work is
 PQ-capable witnesses + witness-size fee (G4/G5) + the Bob-side PQ keyring.
 
+**P1 done (2026-12-25, upstream, local/unpublished):** ledger-ts `f54759c` — CIP-0206 variable-length
+`VKeyWitness` (`VKey` extends `Hash`, `Signature` any non-empty length; real Quantum Dingo tx fixture
+`src/eras/dijkstra/tx/__tests__/pqDevnetTx.hex` decodes via `DijkstraTx.fromCbor` + `Tx.fromCbor`,
+tag-258 re-encode; suite 79 suites / 288 pass / 0 fail). buildooor `545be46` — `TxBuilderOptions.assumedVkeyWitnessBytes`
+(default 104; ML-DSA-44 pair 3753; `calcMinFee` uses it; suite 28 suites / 118 pass). PQ sign helper
+stays in Bob core; PlutusV4 cost models still open.
+
+**P2 done (2026-12-25, Bob keyring):** `src/core/pq.ts` (Bursa `bursa-pq-v1` keyed BLAKE2b-512 root →
+32-B seed → ML-DSA-44 → CIP-0206 objects 1316/2424 B, `pqKeyHash` = blake2b_224 vkey object), deps
+`@noble/post-quantum@0.8.0` + `@noble/hashes@2.5.0` pinned; `accountKeys(root, account, chain)` /
+`baseAddressFrom` / `baseAddress` / `paymentCredential` / `stakeCredential` / `drepPublicKey` /
+`stakePublicKey` switch to the PQ keyring on `quantum-dingo` (external & internal roles share the
+payment key at `index` — Bursa has no change role), classical nets unchanged. Tests `test/pq.test.ts`
+(6): Bursa vectors `f0b0cfcd…f380` + `a34b8217…8823`, drip-wallet seed→vkey→hash→address match,
+sign/verify objects, dingo-vs-classical split. Suite 419 pass / 4 skip (40 files), build green.
+
+P3 next: signing call sites (`approveSendTx`, CIP-30 `signTx`/`signTxCbor` via `signer.ts`, CIP-103,
+`signData`) must sign PQ witness sets on dingo + send with `assumedVkeyWitnessBytes: 3753`.
+
 ## 6. Open questions / risks
 
 - **Conway vs Dijkstra body acceptance** by Dingo — resolved by P0: the Conway body lands; no new era path.

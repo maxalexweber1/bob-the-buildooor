@@ -63,7 +63,7 @@ async function overview(): Promise<WalletOverview> {
   // Gap-limit discovery over the external (receive) and internal (change) chains.
   const external = await discoverChain(root, s.network, Role.External, provider);
   const change = await discoverChain(root, s.network, Role.Internal, provider);
-  const receiveAddress = baseAddress(root, bech32Network(s.network), 0, nextReceiveIndex(external), Role.External);
+  const receiveAddress = baseAddress(root, bech32Network(s.network), 0, nextReceiveIndex(external), Role.External, s.network === 'quantum-dingo');
 
   const addresses = [...external, ...change].map((a) => a.address);
   // Include the next receive address so a freshly-funded new wallet still shows a balance.
@@ -78,7 +78,7 @@ async function overview(): Promise<WalletOverview> {
   const cip113 = cip113ParamsFor(s.network, s.cip113Params);
   if (cip113) {
     try {
-      const keys = accountKeys(root, 0);
+      const keys = accountKeys(root, 0, s.network);
       const paymentKeyHash = keyHash28(deriveFromAccount(keys.accountKey, Role.External, 0).public().toPubKeyBytes());
       const progAddrs = ownProgrammableAddresses(
         cip113,
@@ -129,7 +129,7 @@ async function history(): Promise<HistoryEntry[]> {
 
   const external = await discoverChain(root, s.network, Role.External, provider);
   const change = await discoverChain(root, s.network, Role.Internal, provider);
-  const receiveAddress = baseAddress(root, bech32Network(s.network), 0, nextReceiveIndex(external), Role.External);
+  const receiveAddress = baseAddress(root, bech32Network(s.network), 0, nextReceiveIndex(external), Role.External, s.network === 'quantum-dingo');
   const ownAddrs = [...external, ...change].map((a) => a.address);
   if (!ownAddrs.includes(receiveAddress)) ownAddrs.push(receiveAddress);
   const ownSet = new Set(ownAddrs);
@@ -169,7 +169,7 @@ async function listUtxos(): Promise<UtxoView[]> {
 
   const external = await discoverChain(root, s.network, Role.External, provider);
   const change = await discoverChain(root, s.network, Role.Internal, provider);
-  const receiveAddress = baseAddress(root, bech32Network(s.network), 0, nextReceiveIndex(external), Role.External);
+  const receiveAddress = baseAddress(root, bech32Network(s.network), 0, nextReceiveIndex(external), Role.External, s.network === 'quantum-dingo');
   const addrs = [...external, ...change].map((a) => a.address);
   if (!addrs.includes(receiveAddress)) addrs.push(receiveAddress);
 
@@ -230,7 +230,7 @@ async function buildSendTx(toAddress: string, lovelace: string, memo?: string): 
   touchAutoLock();
 
   const net = bech32Network(s.network);
-  const keys = accountKeys(root, 0);
+  const keys = accountKeys(root, 0, s.network);
 
   // Discover wallet addresses (external + change) and build an address → (role,index) owner map.
   const external = await discoverChain(root, s.network, Role.External, provider);
@@ -293,7 +293,7 @@ async function buildProgrammableSendTx(unit: string, toAddress: string, quantity
   touchAutoLock();
 
   const net = bech32Network(s.network);
-  const keys = accountKeys(root, 0);
+  const keys = accountKeys(root, 0, s.network);
   const policyId = unit.slice(0, 56).toLowerCase();
 
   // On-chain truth, resolved FRESH (T9.1 rule): the registry node for this policy + params UTxO.
@@ -589,8 +589,9 @@ export async function handleWalletCommand(command: WalletCommand): Promise<unkno
       const mnemonic = await vault.getMnemonic(); // throws VaultLockedError if locked
       const root = mnemonicToRoot(mnemonic);
       const net = bech32Network((await settings.get()).network);
+      const pq = (await settings.get()).network === 'quantum-dingo';
       touchAutoLock(); // user activity
-      return baseAddress(root, net, 0, command.index);
+      return baseAddress(root, net, 0, command.index, Role.External, pq);
     }
 
     case 'getOverview':

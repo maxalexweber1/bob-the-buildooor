@@ -63,7 +63,7 @@ export async function discoverChain(
   gapLimit: number = GAP_LIMIT,
 ): Promise<DiscoveredAddress[]> {
   const bech32 = bech32Network(network);
-  const keys = accountKeys(root, 0); // derive account + stake once; cheap per-address below
+  const keys = accountKeys(root, 0, network); // derive account + stake once; cheap per-address below
   return discoverAddresses((index) => baseAddressFrom(keys, bech32, index, role), role, provider, gapLimit);
 }
 

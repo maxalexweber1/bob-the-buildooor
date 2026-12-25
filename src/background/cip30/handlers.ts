@@ -168,7 +168,7 @@ async function authedMethod(method: string, params: unknown[], origin: string): 
   const root = mnemonicToRoot(await vault.getMnemonic());
   touchAutoLock();
   const net = bech32Network(s.network);
-  const keys = accountKeys(root, 0);
+  const keys = accountKeys(root, 0, s.network);
   const addrHex = (bech32: string) => toHex(Address.fromString(bech32).toBuffer());
 
   switch (method) {
@@ -838,7 +838,7 @@ async function collectUtxos(
     discoverChainCached(root, s, Role.External, provider),
     discoverChainCached(root, s, Role.Internal, provider),
   ]);
-  const keys = accountKeys(root, 0);
+  const keys = accountKeys(root, 0, s.network);
   const net = bech32Network(s.network);
   const receive = baseAddressFrom(keys, net, nextReceiveIndex(ext), Role.External);
   const addrs = new Set([...ext.map((a) => a.address), ...chg.map((a) => a.address), receive]);
