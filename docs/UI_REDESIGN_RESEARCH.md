@@ -171,6 +171,30 @@ names, approval button labels; update e2e specs only where intentionally renamed
   chip stays visible everywhere.
 - Not to be decided in this doc: full UTxO advanced view fate, CIP-113 demo page restyle timing.
 
+## 10. Spike result (2026-12-26) — GO
+
+Minimal extension built in `~/.hermes/profiles/don-harmonic-cardano-developer/cache/scratch/solid2-crxjs-spike`
+(popup + SW + content `?script&module` + two vendored SolidBits components + Playwright e2e):
+
+- Toolchain as planned: `bun install` (bun 1.5.0, `.npmrc ignore-scripts=true` honored) → solid-js 2.0.6,
+  `@solidjs/web` 2.0.6, `@solidjs/vite-plugin` 3.0.1, `@crxjs/vite-plugin` 2.7.1, vite 8.1.5, TS 5.9.3.
+- `bun run typecheck` clean; `bun run build` (64 modules) emits `dist/manifest.json` MV3: popup html +
+  script module, `service-worker-loader.js` + `assets/index.ts-*.js`, content chunk,
+  `assets/inpage.ts-*.js` in `web_accessible_resources`; popup JS 55.45 kB (22 kB gzip), CSS 5 kB.
+- Playwright e2e (chromium 1255, `TMPDIR=/tmp` needed for Unix socket path length): SW registered; popup
+  rendered Solid 2; SolidBits **Counter** rendered `$1,234.56` and animated to `$1,334.56` after click;
+  **FoldSend** `onSend` resolved → `sent 1`; SW `chrome.runtime.sendMessage` ping→`pong`; content-script
+  `?script&module` injected `__bobSpikeInjected === true` into the page MAIN world; **zero console/page
+  errors** under strict CSP (`script-src 'self'`, `object-src 'self'`, `img-src 'self' data:`,
+  `frame-ancestors 'none'`). `bun test/e2e.ts` → `e2e OK`.
+- Dev: `bun run dev` served `/src/popup/index.html` 200 with `/@vite/client` + solid dev virtual module
+  (HMR client present; vite binds `localhost` IPv6 `::1` by default in this env).
+- Gotchas for the port: Counter renders odometer digit columns (textContent contains all digit spans —
+  e2e should assert by formatted/stripped text or aria, not exact textContent); Playwright temp profile
+  needs short TMPDIR; `@solidjs/vite-plugin` dev injects `virtual:solid-performance-tracks`.
+- **Verdict: GO** — Solid 2 + Vite 8 + crxjs 2.7.1 MV3 works; proceed to port popup/options (Home slice
+  first), background SW/content logic untouched.
+
 ## 9. Sources (checked 2026-12-26)
 
 - Eternl: https://eternl.io/landing/setup ; https://cardanoada.asia/wallets/eternl/ (feature review)
