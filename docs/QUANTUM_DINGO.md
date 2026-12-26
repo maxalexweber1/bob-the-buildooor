@@ -139,8 +139,15 @@ address `addr_test1qq20…cj3f9`, 2 ADA); top-up tx `39112bc1…6a7` (3 ADA); re
 zero-entropy-root Bob keyring `pqSignerFor(root,'payment',0,0)`). All confirmed via MiniBF `/txs/{hash}`
 (sizes/fees match). Result JSON `scripts/quantum-dingo-live-send.result.json`.
 
-**P4 next:** test-dApp enable/getUtxos/signTx on dingo (headless CIP-30 dispatch with quantum-dingo
-settings), CIP-103 batch witness-set check, signData error behaviour, optional Plutus V4 cost-model test.
+**P4 done (2026-12-26, headless CIP-30 parity):** `test/pqCip30.test.ts` 7 pass on `network = 'quantum-dingo'`
+(mocked provider, same harness as test/cip30.test.ts): enable grants `cip103` + getNetworkId 0; getUsed/getUnused/
+getChange (Internal = payment key at index) /getRewardAddresses return PQ-derived addresses; CIP-95 getters return
+PQ vkey objects; getUtxos empty-wallet []; signTx returns a token-free ML-DSA-44 witness set (1316/2424 verified
+against body hash); `cip103.signTxs` returns one PQ witness set per tx; un-granted cip103 refused; `signData` and
+`cip95.signData` throw `DataSignError.ProofGeneration` before any prompt (no PQ COSE). Suite 429 pass / 4 skip
+(41 files), typecheck clean. Open optional: PlutusV4 cost models (MiniBF `cost_models_raw.PlutusV4` exists but
+pinned ledger-ts 0.5.6 `CostModels` has no v4 key — non-Plutus flows unaffected); real-extension Playwright e2e
+on dingo not added (handler dispatch covered headlessly).
 
 ## 6. Open questions / risks
 
