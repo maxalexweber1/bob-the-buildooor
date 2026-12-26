@@ -1,0 +1,25 @@
+{
+  "at": "2026-12-26T06:21:19.411Z",
+  "networkMagic": 165,
+  "leg1": "previously confirmed",
+  "leg1bTopup": {
+    "txHash": "39112bc1008e3a90868a2b100832d33b930cb2eb34039d4b946fcaf9f65ea6a7",
+    "from": "addr_test1qr40efc9d7nusq92t2z37eq986fpdp8qetahhls4y95trvuhnfhye7z4chpjcgjhcm7ycgm6adj693u35rky0klxnkrsljes83",
+    "to": "addr_test1qq20pke59xzedv3z98fj0m8jqfqvfz2ykzrtkkj2nwutjcqfy97vpzs40syrymeq2enz4w0kenksamfmtkq6tyvzj84sgcj3f9",
+    "lovelace": "3000000",
+    "fee": "329049",
+    "signedBytes": 3940
+  },
+  "leg2": {
+    "txHash": "a5b6db91b5dd31a7c5d5fe17bfdf2dc6647210ab6391e72d6a41f5c36ebde8c6",
+    "from": "addr_test1qq20pke59xzedv3z98fj0m8jqfqvfz2ykzrtkkj2nwutjcqfy97vpzs40syrymeq2enz4w0kenksamfmtkq6tyvzj84sgcj3f9",
+    "to": "addr_test1qr40efc9d7nusq92t2z37eq986fpdp8qetahhls4y95trvuhnfhye7z4chpjcgjhcm7ycgm6adj693u35rky0klxnkrsljes83",
+    "lovelace": "1500000",
+    "fee": "330457",
+    "signedBytes": 3972
+  },
+  "balances": {
+    "drip": "9492184156",
+    "addr2": "3169543"
+  }
+}

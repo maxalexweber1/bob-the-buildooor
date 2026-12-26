@@ -131,6 +131,17 @@ return `DataSignError.ProofGeneration` on dingo (no PQ COSE). Tests `test/pq.tes
 `44 * (3753−104)`, signed witness verified against body hash, witness-set-only shape); suite 422 pass /
 4 skip (40 files), typecheck + build green.
 
+**P3 live proof done (2026-12-26):** `scripts/quantum-dingo-live-send.ts` runs Bob's real core path
+(`BlockfrostProvider('quantum-dingo')` → `buildSend(ctx pq:true)` → `signTxPq` → `/tx/submit`):
+leg 1 tx `1e228d0c…8c4a` (block 32556, slot 681604, 3940 B, fee 329049, drip wallet → Bob keyring
+address `addr_test1qq20…cj3f9`, 2 ADA); top-up tx `39112bc1…6a7` (3 ADA); return leg tx `a5b6db91…e8c6`
+(block 32570, slot 681886, 3972 B, fee 330457, addr2 → drip, 1.5 ADA, witness signed by the
+zero-entropy-root Bob keyring `pqSignerFor(root,'payment',0,0)`). All confirmed via MiniBF `/txs/{hash}`
+(sizes/fees match). Result JSON `scripts/quantum-dingo-live-send.result.json`.
+
+**P4 next:** test-dApp enable/getUtxos/signTx on dingo (headless CIP-30 dispatch with quantum-dingo
+settings), CIP-103 batch witness-set check, signData error behaviour, optional Plutus V4 cost-model test.
+
 ## 6. Open questions / risks
 
 - **Conway vs Dijkstra body acceptance** by Dingo — resolved by P0: the Conway body lands; no new era path.
