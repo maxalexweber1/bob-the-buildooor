@@ -7,6 +7,7 @@ import type { WalletStatus } from '../shared/internal';
 import { Onboarding } from './Onboarding';
 import { Settings } from './Settings';
 import { Ledger } from './Ledger';
+import { BrandHeader } from '../ui/BrandHeader';
 
 type Tab = 'wallet' | 'ledger';
 
@@ -20,9 +21,7 @@ export function Options() {
 
   return (
     <div class="options-shell">
-      <h1 class="wordmark wordmark-lg" style={{ 'margin-bottom': '14px' }}>
-        bob-the-buildooor
-      </h1>
+      <BrandHeader large />
       <Show when={status()} fallback={<p class="hint">Loading…</p>}>
         <nav class="option-tabs">
           <button type="button" class={`option-tab ${tab() === 'wallet' ? 'option-tab-active' : ''}`} onClick={() => setTab('wallet')}>

@@ -5,6 +5,7 @@ import { refreshWallet, status, loading } from './store';
 import { Unlock } from './Unlock';
 import { Home } from './Home';
 import { Connect } from './Connect';
+import { BrandHeader } from '../ui/BrandHeader';
 
 export function App() {
   // Opened as a popup window by the background for a dApp approval prompt (#approve).
@@ -18,7 +19,7 @@ export function App() {
 
   return (
     <main style={{ padding: '16px' }}>
-      <h1 class="wordmark">bob-the-buildooor</h1>
+      <BrandHeader />
       <Show when={!loading()} fallback={<p class="hint">Loading…</p>}>
         <Show when={status()} fallback={<p class="hint">Loading…</p>}>
           {(s) => (
