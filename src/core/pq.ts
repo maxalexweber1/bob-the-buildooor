@@ -4,9 +4,11 @@
 //   key  = ML-DSA-44 from the seed; cards are CIP-0206 objects (01 | algId u16 BE | kind | body)
 //   credential = blake2b_224(whole vkey object); address format unchanged (57-byte Shelley base).
 // Pure & framework-free: no storage, no chrome.*. Secrets never leave the caller.
-import { XPrv, blake2b_224 } from '@harmoniclabs/buildooor';
+import { XPrv, blake2b_224, Hash, Signature, Tx, TxWitnessSet, VKeyWitness } from '@harmoniclabs/buildooor';
 import { blake2b } from '@noble/hashes/blake2.js';
 import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
+import { Role } from './keys';
+import { toHex } from './crypto/encoding';
 
 export type PqRole = 'payment' | 'stake' | 'drep';
 
@@ -102,6 +104,56 @@ export function pqSignObject(secretKey: Uint8Array, msg: Uint8Array): Uint8Array
 /** Credential / key hash = blake2b_224 of the whole CIP-0206 vkey object (28 B). */
 export function pqKeyHash(vkeyObject: Uint8Array): Uint8Array {
   return Uint8Array.from(blake2b_224(vkeyObject));
+}
+
+/** Bytes an ML-DSA-44 CIP-0206 witness adds to a tx (pair 3747 B + map key, tag-258 set, array framing). */
+export const PQ_VKEY_WITNESS_BYTES = 3753;
+
+export interface PqSigner {
+  /** 1316-byte CIP-0206 vkey object. */
+  vkeyObject: Uint8Array;
+  /** 2560-byte ML-DSA-44 secret key. */
+  secretKey: Uint8Array;
+}
+
+/** ML-DSA-44 signer for a Bursa role at account/index (`stake`/`drep` are one key per account). */
+export function pqSignerFor(root: XPrv, role: PqRole, account = 0, index = 0): PqSigner {
+  const seed = pqSeedFromRoot(root, role, account, role === 'payment' ? index : 0);
+  const { vkeyObject, secretKey } = pqKeyPair(seed);
+  return { vkeyObject, secretKey };
+}
+
+/** ML-DSA-44 signer for a wallet signer ref (External/Internal payment roles share the payment key at `index`). */
+export function pqSignerForWalletRole(root: XPrv, role: number, index: number, account = 0): PqSigner {
+  if (role === Role.External || role === Role.Internal) return pqSignerFor(root, 'payment', account, index);
+  if (role === Role.Staking) return pqSignerFor(root, 'stake', account, 0);
+  if (role === Role.DRep) return pqSignerFor(root, 'drep', account, 0);
+  throw new Error(`no Bursa PQ key role for wallet role ${role}`);
+}
+
+function pqWitness(signer: PqSigner, bodyHash: Uint8Array): VKeyWitness {
+  return new VKeyWitness({
+    vkey: new Hash(signer.vkeyObject),
+    signature: new Signature(pqSignObject(signer.secretKey, bodyHash)),
+  });
+}
+
+/** Sign a decoded tx body hash with PQ keys, add CIP-0206 vkey witnesses → full signed tx hex. */
+export function signTxPq(txCbor: string, signers: PqSigner[]): string {
+  const tx = Tx.fromCbor(txCbor);
+  const bodyHash = tx.body.hash.toBuffer();
+  for (const signer of signers) tx.addVKeyWitness(pqWitness(signer, bodyHash));
+  return toHex(tx.toCborBytes());
+}
+
+/** CIP-30 / CIP-103: witness set carrying only the PQ witnesses we added (not the whole tx). */
+export function signTxWitnessSetPq(txCbor: string, signers: PqSigner[]): string {
+  const tx = Tx.fromCbor(txCbor);
+  const bodyHash = tx.body.hash.toBuffer();
+  const before = tx.witnesses.vkeyWitnesses?.length ?? 0;
+  for (const signer of signers) tx.addVKeyWitness(pqWitness(signer, bodyHash));
+  const added = (tx.witnesses.vkeyWitnesses ?? []).slice(before);
+  return toHex(new TxWitnessSet({ vkeyWitnesses: added }).toCborBytes());
 }
 
 /** Verify a CIP-0206 signature object against a vkey object and message (ML-DSA-44). */

@@ -24,6 +24,7 @@ import { computeHistoryEntry, type HistoryEntry } from '../core/tx/history';
 import type { AddressTxRef, AssetMetadata } from './provider/IChainProvider';
 import { collectUtxos } from './provider/index';
 import { signTxCbor } from './signer';
+import { pqSignerForWalletRole, signTxPq } from '../core/pq';
 import { toHex } from '../core/crypto/encoding';
 import { settings } from './settings';
 import { getProvider, clearProviderCache } from './walletProvider';
@@ -256,6 +257,7 @@ async function buildSendTx(toAddress: string, lovelace: string, memo?: string): 
       genesisInfos: await provider.getGenesisInfos(),
       utxos,
       changeAddress,
+      pq: s.network === 'quantum-dingo',
     },
     { toAddress, lovelace: BigInt(lovelace) },
     memo !== undefined ? { memo } : {},
@@ -547,12 +549,16 @@ async function approveSendTx(id: string): Promise<SubmitResult> {
   const pending = await chromeSessionStore.get<PendingTx>(PENDING_KEY);
   if (!pending || pending.id !== id) throw new Error('no matching pending transaction');
 
+  const s = await settings.get();
   const provider = await getProvider();
   const root = mnemonicToRoot(await vault.getMnemonic());
   touchAutoLock();
 
-  const keys = pending.signers.map((sgn) => deriveKey(root, 0, sgn.role, sgn.index));
-  const signedCbor = signTxCbor(pending.txCbor, keys);
+  // quantum-dingo: ML-DSA-44 CIP-0206 witnesses over the body hash (payment/stake/DRep roles).
+  const signedCbor =
+    s.network === 'quantum-dingo'
+      ? signTxPq(pending.txCbor, pending.signers.map((sgn) => pqSignerForWalletRole(root, sgn.role, sgn.index)))
+      : signTxCbor(pending.txCbor, pending.signers.map((sgn) => deriveKey(root, 0, sgn.role, sgn.index)));
   const txHash = await provider.submitTx(signedCbor);
 
   await chromeSessionStore.remove(PENDING_KEY);

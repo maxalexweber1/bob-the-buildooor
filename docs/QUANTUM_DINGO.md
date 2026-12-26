@@ -118,8 +118,18 @@ payment key at `index` — Bursa has no change role), classical nets unchanged. 
 (6): Bursa vectors `f0b0cfcd…f380` + `a34b8217…8823`, drip-wallet seed→vkey→hash→address match,
 sign/verify objects, dingo-vs-classical split. Suite 419 pass / 4 skip (40 files), build green.
 
-P3 next: signing call sites (`approveSendTx`, CIP-30 `signTx`/`signTxCbor` via `signer.ts`, CIP-103,
-`signData`) must sign PQ witness sets on dingo + send with `assumedVkeyWitnessBytes: 3753`.
+**P3 code done (2026-12-25):** backported the two PQ upstream changes as `patch-package` patches onto Bob's
+pinned `@harmoniclabs/cardano-ledger-ts@0.5.6` (variable-length VKeyWitness: VKey extends Hash, Signature
+non-empty, fromCborObj reads bytes; `patches/@harmoniclabs+cardano-ledger-ts+0.5.6.patch`) and
+`@harmoniclabs/buildooor@0.2.10` (`assumedVkeyWitnessBytes` option in TxBuilder + d.ts;
+`patches/@harmoniclabs+buildooor+0.2.10.patch`). New `src/core/pq.ts` signers: `pqSignerFor` /
+`pqSignerForWalletRole`, `signTxPq` (adds VKeyWitness with `new Hash(vkeyObject)` + `new Signature(sigObject)`
+over `tx.body.hash`), `signTxWitnessSetPq`, `PQ_VKEY_WITNESS_BYTES = 3753`. Wiring: `buildSend` ctx `pq`
+flag → `TxBuilder(..., { assumedVkeyWitnessBytes: 3753 })`; `approveSendTx` signs with PQ on quantum-dingo;
+CIP-30 `signTx` + CIP-103 `signTxs` use `signerRefsFor` + `signTxWitnessSetPq`; `signData` / `cip95.signData`
+return `DataSignError.ProofGeneration` on dingo (no PQ COSE). Tests `test/pq.test.ts` 9 pass (fee delta
+`44 * (3753−104)`, signed witness verified against body hash, witness-set-only shape); suite 422 pass /
+4 skip (40 files), typecheck + build green.
 
 ## 6. Open questions / risks
 

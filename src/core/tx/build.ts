@@ -11,6 +11,7 @@ import {
   type UTxO,
 } from '@harmoniclabs/buildooor';
 import { selectInputs } from './coinSelect';
+import { PQ_VKEY_WITNESS_BYTES } from '../pq';
 
 export interface BuildContext {
   protocolParameters: ProtocolParameters;
@@ -19,6 +20,8 @@ export interface BuildContext {
   utxos: UTxO[];
   /** Where leftover value returns — an (unused) change address owned by the wallet. */
   changeAddress: string;
+  /** PQ network (quantum-dingo): price the CIP-0206 witness pair in the fee. */
+  pq?: boolean;
 }
 
 export interface SendOutput {
@@ -54,7 +57,11 @@ export function buildSend(ctx: BuildContext, out: SendOutput, opts: BuildOptions
     throw new Error(`wrong network: recipient is a ${recipient.network} address but the wallet is on ${ownNetwork}`);
   }
 
-  const tb = new TxBuilder(ctx.protocolParameters, ctx.genesisInfos);
+  const tb = new TxBuilder(
+    ctx.protocolParameters,
+    ctx.genesisInfos,
+    ctx.pq ? { assumedVkeyWitnessBytes: PQ_VKEY_WITNESS_BYTES } : undefined,
+  );
 
   const units = [
     { unit: 'lovelace', quantity: out.lovelace.toString() },

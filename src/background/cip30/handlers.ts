@@ -43,6 +43,7 @@ import { conwayRequiredKeyHashes } from '../../core/tx/conwayKeys';
 import { verifyTxOnNode } from '../../core/tx/plutusBuild';
 import { valueView } from '../../core/balance';
 import { buildCoseSign1 } from '../../core/cose/sign';
+import { pqSignerForWalletRole, signTxWitnessSetPq } from '../../core/pq';
 import { signTxWitnessSet } from '../signer';
 import type { IChainProvider } from '../provider/index';
 import { ProviderHttpError, ProviderTimeoutError } from '../provider/IChainProvider';
@@ -318,11 +319,14 @@ async function signTx(
     throw new Cip30Error(TxSignErrorCode.UserDeclined, 'user declined signing');
   }
 
-  const signingKeys = signingKeysFor(tx, resolved, owners, root, keys);
-  if (signingKeys.length === 0 && !partialSign) {
+  const refs = signerRefsFor(tx, resolved, owners, keys);
+  if (refs.length === 0 && !partialSign) {
     throw new Cip30Error(TxSignErrorCode.ProofGeneration, 'wallet owns none of the inputs');
   }
-  return signTxWitnessSet(txCbor, signingKeys);
+  if (s.network === 'quantum-dingo') {
+    return signTxWitnessSetPq(txCbor, refs.map((o) => pqSignerForWalletRole(root, o.role, o.index)));
+  }
+  return signTxWitnessSet(txCbor, refs.map((o) => deriveKey(root, 0, o.role, o.index)));
 }
 
 /**
@@ -334,13 +338,12 @@ async function signTx(
  * whole batch), so it is filtered down to this tx's own input/collateral refs first — otherwise a
  * sibling tx's wallet-owned input would contribute a witness this transaction never asked for.
  */
-function signingKeysFor(
+function signerRefsFor(
   tx: Tx,
   resolvedInputs: UTxO[],
   owners: Map<string, OwnerRef>,
-  root: XPrv,
   keys: AccountKeys,
-): XPrv[] {
+): OwnerRef[] {
   // Collateral counts alongside spending inputs: a wallet-owned collateral input needs our witness
   // even when no spending input is ours.
   const ownRefs = new Set(
@@ -370,7 +373,7 @@ function signingKeysFor(
     }
   }
 
-  const signingKeys = [...signerRefs.values()].map((o) => deriveKey(root, 0, o.role, o.index));
+  const refs = [...signerRefs.values()];
 
   // Conway (CIP-95): certificates, governance votes and reward withdrawals are authorized by the
   // STAKE (…/2/0) and DRep (…/3/0) keys, not a payment key. Offer each ONLY when the tx actually
@@ -379,15 +382,14 @@ function signingKeysFor(
   // this path, accepted in tx 35806f030bc8a3e42c6c1f03143ee27ef377859d9a794ed0a52adc90ac139ad5.
   const conwayNeeded = conwayRequiredKeyHashes(tx);
   if (conwayNeeded.has(toHex(keys.stakeKeyHash))) {
-    signingKeys.push(deriveKey(root, 0, Role.Staking, 0));
+    refs.push({ role: Role.Staking, index: 0 });
   }
   if (conwayNeeded.has(toHex(keyHash28(drepPublicKey(keys))))) {
-    signingKeys.push(deriveKey(root, 0, Role.DRep, 0));
+    refs.push({ role: Role.DRep, index: 0 });
   }
-  return signingKeys;
+  return refs;
 }
 
-// ---- CIP-103: bulk / chained transaction signing (T6.5) ------------------------------------------
 
 /**
  * Hard cap on a bulk request. NOT in CIP-103 — a wallet-side control: an unbounded array would let a
@@ -549,11 +551,15 @@ async function signTxs(
   const witnesses: string[] = [];
   for (const [i, e] of entries.entries()) {
     const inScope = [...resolved, ...batchUtxosBefore(i)];
-    const signingKeys = signingKeysFor(e.tx, inScope, owners, root, keys);
-    if (signingKeys.length === 0 && !e.partialSign) {
+    const refs = signerRefsFor(e.tx, inScope, owners, keys);
+    if (refs.length === 0 && !e.partialSign) {
       throw new Cip30Error(TxSignErrorCode.ProofGeneration, `cip103.signTxs: tx[${i}] — wallet owns none of the inputs`);
     }
-    witnesses.push(signTxWitnessSet(e.cbor, signingKeys));
+    witnesses.push(
+      s.network === 'quantum-dingo'
+        ? signTxWitnessSetPq(e.cbor, refs.map((o) => pqSignerForWalletRole(root, o.role, o.index)))
+        : signTxWitnessSet(e.cbor, refs.map((o) => deriveKey(root, 0, o.role, o.index))),
+    );
   }
   return witnesses;
 }
@@ -632,6 +638,10 @@ async function signData(
   addressInput: string,
   payloadHex: string,
 ): Promise<{ signature: string; key: string }> {
+  // CIP-8 COSE only defines EdDSA (Ed25519); quantum-dingo keys are ML-DSA-44 (CIP-0206).
+  if (s.network === 'quantum-dingo') {
+    throw new Cip30Error(DataSignErrorCode.ProofGeneration, 'signData is not supported on quantum-dingo (no PQ COSE scheme)');
+  }
   // Trust-no-input: the address is accepted as bech32 OR hex (project rule); the payload
   // is decoded with the STRICT fromHex so malformed hex is rejected, never silently coerced and
   // signed as different bytes. Error mapping: malformed request input → APIError.InvalidRequest (-1);
@@ -737,6 +747,9 @@ async function signDataCip95(
   input: string,
   payloadHex: string,
 ): Promise<{ signature: string; key: string }> {
+  if (s.network === 'quantum-dingo') {
+    throw new Cip30Error(DataSignErrorCode.ProofGeneration, 'cip95.signData is not supported on quantum-dingo (no PQ COSE scheme)');
+  }
   let payload: Uint8Array;
   try {
     if (typeof input !== 'string' || typeof payloadHex !== 'string') throw new Error('not a string');

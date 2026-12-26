@@ -1,9 +1,31 @@
 import { describe, it, expect } from 'vitest';
-import { Address, Credential, StakeCredentials, XPrv } from '@harmoniclabs/buildooor';
+import {
+  Address,
+  Credential,
+  StakeCredentials,
+  Tx,
+  TxWitnessSet,
+  UTxO,
+  Value,
+  XPrv,
+  defaultPreviewGenesisInfos,
+  defaultProtocolParameters,
+} from '@harmoniclabs/buildooor';
 import { fromHex, toHex } from '../src/core/crypto/encoding';
 import { accountKeys, baseAddress, baseAddressFrom } from '../src/core/address';
 import { Role } from '../src/core/keys';
-import { pqKeyHash, pqKeyPair, pqSeedFromRoot, pqSignObject, pqVerify } from '../src/core/pq';
+import { buildSend, type BuildContext } from '../src/core/tx/build';
+import {
+  PQ_VKEY_WITNESS_BYTES,
+  pqKeyHash,
+  pqKeyPair,
+  pqSeedFromRoot,
+  pqSignerFor,
+  pqSignObject,
+  pqVerify,
+  signTxPq,
+  signTxWitnessSetPq,
+} from '../src/core/pq';
 
 // Bursa pq-prototype pq_test.go TestDerivePQSeedVectors (zero-entropy root).
 const ZERO_ROOT = () => XPrv.fromEntropy(new Uint8Array(32));
@@ -88,5 +110,56 @@ describe('quantum-dingo accountKeys / baseAddress (PQ keyring) vs classical', ()
     expect(cls.pqRoot).toBeUndefined();
     const pq = accountKeys(root, 0, 'quantum-dingo');
     expect(baseAddressFrom(cls, 'testnet', 0)).not.toBe(baseAddressFrom(pq, 'testnet', 0));
+  });
+});
+
+describe('P3 PQ signing + witness-size fee', () => {
+  const root = ZERO_ROOT();
+  const ownPq = baseAddressFrom(accountKeys(root, 0, 'quantum-dingo'), 'testnet', 0, Role.External);
+  const RECIPIENT =
+    'addr_test1qqetxfc069tpemq25f954mrg2rxsr9jgvqe78hvyn9zuxxdvaqvlg96unszfywdfrjwq0m8zp0m7wjza0n2pfeep5h7qw62gd8';
+  // Real-ish fee params: perByte 44, fixed 155381, utxoCostPerByte 4310.
+  const pp = { ...defaultProtocolParameters, utxoCostPerByte: 4310, txFeePerByte: 44, txFeeFixed: 155381 };
+  const utxo = new UTxO({ utxoRef: { id: 'aa'.repeat(32), index: 0 }, resolved: { address: ownPq, value: Value.lovelaces(10_000_000n) } });
+  const ctx = (pq: boolean): BuildContext => ({
+    protocolParameters: pp,
+    genesisInfos: defaultPreviewGenesisInfos,
+    utxos: [utxo],
+    changeAddress: ownPq,
+    pq,
+  });
+
+  it('buildSend pq:true charges the CIP-0206 witness pair in the min fee', () => {
+    const classic = buildSend(ctx(false), { toAddress: RECIPIENT, lovelace: 3_000_000n });
+    const pqTx = buildSend(ctx(true), { toAddress: RECIPIENT, lovelace: 3_000_000n });
+    const delta = pqTx.body.fee - classic.body.fee;
+    expect(delta).toBe(BigInt(44 * 1) * BigInt(PQ_VKEY_WITNESS_BYTES - 104));
+  });
+
+  it('signTxPq adds a real ML-DSA-44 witness and leaves the body untouched', () => {
+    const unsigned = buildSend(ctx(true), { toAddress: RECIPIENT, lovelace: 3_000_000n });
+    const unsignedHex = toHex(unsigned.toCborBytes());
+    const signer = pqSignerFor(root, 'payment', 0, 0);
+    const signedHex = signTxPq(unsignedHex, [signer]);
+
+    const back = Tx.fromCbor(signedHex);
+    expect(toHex(back.body.hash.toBuffer())).toBe(toHex(unsigned.body.hash.toBuffer()));
+    const wit = back.witnesses.vkeyWitnesses?.[0];
+    expect(wit).toBeDefined();
+    expect(wit!.vkey.toBuffer()).toHaveLength(1316);
+    expect(wit!.signature.toBuffer()).toHaveLength(2424);
+    expect(toHex(wit!.vkey.toBuffer())).toBe(toHex(signer.vkeyObject));
+    expect(pqVerify(wit!.signature.toBuffer(), wit!.vkey.toBuffer(), back.body.hash.toBuffer())).toBe(true);
+  });
+
+  it('signTxWitnessSetPq returns only the added CIP-0206 witnesses', () => {
+    const unsignedHex = toHex(buildSend(ctx(true), { toAddress: RECIPIENT, lovelace: 3_000_000n }).toCborBytes());
+    const signer = pqSignerFor(root, 'payment', 0, 0);
+    const witHex = signTxWitnessSetPq(unsignedHex, [signer]);
+    const ws = TxWitnessSet.fromCbor(witHex);
+    expect(ws.vkeyWitnesses).toHaveLength(1);
+    const wit = ws.vkeyWitnesses![0]!;
+    expect(wit.vkey.toBuffer()).toHaveLength(1316);
+    expect(pqVerify(wit.signature.toBuffer(), wit.vkey.toBuffer(), Tx.fromCbor(unsignedHex).body.hash.toBuffer())).toBe(true);
   });
 });

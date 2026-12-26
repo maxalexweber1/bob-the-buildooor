@@ -49,6 +49,113 @@ index 10dade8..c4338ea 100644
          // -------------------------------------- reference inputs -------------------------------------- //  
          if (!(refInputs === undefined ||
              (Array.isArray(refInputs) &&
+diff --git a/node_modules/@harmoniclabs/cardano-ledger-ts/dist/hashes/Signature/index.js b/node_modules/@harmoniclabs/cardano-ledger-ts/dist/hashes/Signature/index.js
+index 5a2a539..cea7f52 100644
+--- a/node_modules/@harmoniclabs/cardano-ledger-ts/dist/hashes/Signature/index.js
++++ b/node_modules/@harmoniclabs/cardano-ledger-ts/dist/hashes/Signature/index.js
+@@ -24,8 +24,8 @@ var Signature = /** @class */ (function (_super) {
+         if (cborRef === void 0) { cborRef = undefined; }
+         var _this = _super.call(this, bs instanceof Hash_1.Hash ? bs.toBuffer() : bs) || this;
+         _this.cborRef = cborRef;
+-        if (!(_this._bytes.length === 64))
+-            throw new Error("'Signature' must be an hash of length 64");
++        if (_this._bytes.length === 0)
++            throw new Error("'Signature' must be an hash of length 64 or a CIP-0206 signature object");
+         _this.cborRef = cborRef !== null && cborRef !== void 0 ? cborRef : (0, getSubCborRef_1.subCborRefOrUndef)(bs);
+         return _this;
+     }
+diff --git a/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/TxWitnessSet/VKey.d.ts b/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/TxWitnessSet/VKey.d.ts
+index 0058781..c3800f9 100644
+--- a/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/TxWitnessSet/VKey.d.ts
++++ b/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/TxWitnessSet/VKey.d.ts
+@@ -1,10 +1,10 @@
+ import { PubKeyHash } from "../../credentials/PubKeyHash.js";
+-import { Hash32 } from "../../hashes/Hash32/Hash32.js";
+-export declare class VKey extends Hash32 {
++import { Hash } from "../../hashes/Hash.js";
++export declare class VKey extends Hash {
+     /**
+      * getter
+      */
+     private _hash;
+     get hash(): PubKeyHash;
+-    constructor(bs: string | Uint8Array | Hash32);
++    constructor(bs: string | Uint8Array | Hash);
+ }
+diff --git a/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/TxWitnessSet/VKey.js b/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/TxWitnessSet/VKey.js
+index 80d89a3..67c9a96 100644
+--- a/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/TxWitnessSet/VKey.js
++++ b/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/TxWitnessSet/VKey.js
+@@ -18,11 +18,11 @@ Object.defineProperty(exports, "__esModule", { value: true });
+ exports.VKey = void 0;
+ var crypto_1 = require("@harmoniclabs/crypto");
+ var PubKeyHash_1 = require("../../credentials/PubKeyHash.js");
+-var Hash32_1 = require("../../hashes/Hash32/Hash32.js");
++var Hash_1 = require("../../hashes/Hash.js");
+ var VKey = /** @class */ (function (_super) {
+     __extends(VKey, _super);
+     function VKey(bs) {
+-        return _super.call(this, bs) || this;
++        return _super.call(this, bs instanceof Hash_1.Hash ? bs.toBuffer() : bs) || this;
+     }
+     Object.defineProperty(VKey.prototype, "hash", {
+         get: function () {
+@@ -35,6 +35,6 @@ var VKey = /** @class */ (function (_super) {
+         configurable: true
+     });
+     return VKey;
+-}(Hash32_1.Hash32));
++}(Hash_1.Hash));
+ exports.VKey = VKey;
+ ;
+diff --git a/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/TxWitnessSet/VKeyWitness/VKeyWitness.d.ts b/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/TxWitnessSet/VKeyWitness/VKeyWitness.d.ts
+index 48e207f..df2de65 100644
+--- a/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/TxWitnessSet/VKeyWitness/VKeyWitness.d.ts
++++ b/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/TxWitnessSet/VKeyWitness/VKeyWitness.d.ts
+@@ -1,10 +1,11 @@
+ import { ToCbor, CborString, CborObj, CanBeCborString, SubCborRef } from "@harmoniclabs/cbor";
+ import { Cloneable } from "@harmoniclabs/cbor/dist/utils/Cloneable";
+ import { Hash32, Signature } from "../../../hashes/index.js";
++import { Hash } from "../../../hashes/Hash.js";
+ import { ToJson } from "../../../utils/ToJson.js";
+ import { VKey } from "../../TxWitnessSet/VKey.js";
+ export interface IVkey {
+-    vkey: Hash32;
++    vkey: Hash32 | VKey | Hash;
+     signature: Signature;
+ }
+ export declare class VKeyWitness implements ToCbor, Cloneable<VKeyWitness>, ToJson {
+diff --git a/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/TxWitnessSet/VKeyWitness/VKeyWitness.js b/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/TxWitnessSet/VKeyWitness/VKeyWitness.js
+index 23da5a6..09437b1 100644
+--- a/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/TxWitnessSet/VKeyWitness/VKeyWitness.js
++++ b/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/TxWitnessSet/VKeyWitness/VKeyWitness.js
+@@ -6,12 +6,13 @@ var hashes_1 = require("../../../hashes/index.js");
+ var getSubCborRef_1 = require("../../../utils/getSubCborRef.js");
+ var InvalidCborFormatError_1 = require("../../../utils/InvalidCborFormatError.js");
+ var VKey_1 = require("../../TxWitnessSet/VKey.js");
++var Hash_1 = require("../../../hashes/Hash.js");
+ var VKeyWitness = /** @class */ (function () {
+     function VKeyWitness(vkeys, cborRef) {
+         if (cborRef === void 0) { cborRef = undefined; }
+         this.cborRef = cborRef;
+         var vkey = vkeys.vkey, signature = vkeys.signature;
+-        if (!(vkey instanceof hashes_1.Hash32))
++        if (!(vkey instanceof Hash_1.Hash))
+             throw new Error("can't construct 'VKeyWitness' without a 'VKey' as first argument");
+         this.vkey = new VKey_1.VKey(vkey);
+         if (!(signature instanceof hashes_1.Signature))
+@@ -56,8 +57,10 @@ var VKeyWitness = /** @class */ (function () {
+     VKeyWitness.fromCborObj = function (cObj) {
+         if (!(cObj instanceof cbor_1.CborArray))
+             throw new InvalidCborFormatError_1.InvalidCborFormatError("VKeyWitness");
++        if (!(cObj.array[0] instanceof cbor_1.CborBytes))
++            throw new InvalidCborFormatError_1.InvalidCborFormatError("VKeyWitness");
+         return new VKeyWitness({
+-            vkey: hashes_1.Hash32.fromCborObj(cObj.array[0]),
++            vkey: new VKey_1.VKey(cObj.array[0].bytes),
+             signature: hashes_1.Signature.fromCborObj(cObj.array[1]),
+         }, (0, getSubCborRef_1.getSubCborRef)(cObj));
+     };
 diff --git a/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/body/TxBody.js b/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/body/TxBody.js
 index 555432a..d33bab7 100644
 --- a/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/body/TxBody.js
