@@ -1,89 +1,110 @@
 // Read-only dashboard (T2.5): live balance, native assets, receive address, provider status, network
-// switch. All chain/asset strings render as React text nodes only (CLAUDE.md §1.8). Privileged context.
-import { useEffect, useRef, useState } from 'react';
-import { useWallet, useWalletData } from './store';
+// switch. All chain/asset strings render as Solid text nodes only (CLAUDE.md §1.8). Privileged context.
+import { createEffect, createSignal, For, Show } from 'solid-js';
+import { invalidate, loadOverview, network, overview, setNetwork } from './store';
+import { lockWallet } from './store';
 import { wallet } from '../shared/walletClient';
 import type { AssetMetadata, BuiltTx } from '../shared/internal';
 import type { AssetBalance } from '../core/balance';
 import type { Network } from '../background/provider/IChainProvider';
-import { primaryButton } from './App';
-import { formatAda, shortId, TokenAvatar, ProviderBadge, card } from './ui';
+import { formatAda, shortId, TokenAvatar, ProviderBadge } from './ui';
 import { cip67LabelName } from '../core/cip67';
+import Counter from '../ui/solidbits/Counter/Counter';
 
 const NETWORKS: Network[] = ['preview', 'preprod', 'mainnet', 'quantum-dingo'];
 
-export function Dashboard({ onSend }: { onSend: () => void }) {
-  const { lock } = useWallet();
+// shortcut: Counter takes a JS number (precise to ~9M ADA at 6 decimals); above 9e15 lovelace we
+// fall back to the exact string. Upgrade if Counter ever accepts bigint/decimal strings.
+const SAFE_LOVELACE = 9_000_000_000_000_000n;
+function adaNumber(lovelace: string): number | null {
+  if (BigInt(lovelace) > SAFE_LOVELACE) return null;
+  const n = Number(formatAda(lovelace));
+  return Number.isFinite(n) ? n : null;
+}
+
+export function Dashboard(props: { onSend: () => void }) {
   // Stale-while-revalidate: the last loaded overview stays on screen while a refresh runs, so tab
   // switches and Send→back render instantly instead of flashing "Loading…" (see store.ts).
-  const { network, setNetwork, overview: slice, loadOverview, invalidate } = useWalletData();
-  const overview = slice.data;
-  const loading = slice.refreshing;
-  // Local error only for the network-switch action; load errors live on the slice.
-  const [switchError, setSwitchError] = useState<string | null>(null);
-  const error = switchError ?? slice.error;
-  const [copied, setCopied] = useState(false);
+  const slice = overview;
+  const [switchError, setSwitchError] = createSignal<string | null>(null);
+  const [copied, setCopied] = createSignal(false);
   // Lazily-fetched CIP-25/68 display metadata, keyed by asset unit. `fetched` guards against re-querying.
-  const [assetMeta, setAssetMeta] = useState<Record<string, AssetMetadata>>({});
-  const fetched = useRef<Set<string>>(new Set());
+  const [assetMeta, setAssetMeta] = createSignal<Record<string, AssetMetadata>>({});
+  const fetched = new Set<string>();
   // NFT art as `data:` URIs (the SW proxies + validates the fetch — background/assetImage.ts).
-  const [assetImg, setAssetImg] = useState<Record<string, string>>({});
-  const imgFetched = useRef<Set<string>>(new Set());
+  const [assetImg, setAssetImg] = createSignal<Record<string, string>>({});
+  const imgFetched = new Set<string>();
   // The asset shown in the detail overlay (name, image, description, ids), or null.
-  const [detail, setDetail] = useState<AssetBalance | null>(null);
+  const [detail, setDetail] = createSignal<AssetBalance | null>(null);
   // CIP-113 programmable-token send overlay (T9.5, experimental).
-  const [progSend, setProgSend] = useState<AssetBalance | null>(null);
+  const [progSend, setProgSend] = createSignal<AssetBalance | null>(null);
+
+  const ov = () => slice().data;
+  const assets = () => ov()?.balance.assets ?? [];
+  const progAssets = () => ov()?.programmable?.assets ?? [];
+  const recv = () => ov()?.receiveAddress ?? '';
+  const loading = () => slice().refreshing;
+  const error = () => switchError() ?? slice().error;
 
   // Self-healing load: fires on first mount AND whenever the slice is invalidated (network switch,
   // submitted tx, provider change) — cached data shows instantly, refreshes run quietly. The
   // `!error` guard stops a failing provider from causing a refetch loop; Retry/Refresh is manual.
-  useEffect(() => {
-    if (!slice.data && !slice.refreshing && !slice.error) void loadOverview();
-  }, [slice.data, slice.refreshing, slice.error, loadOverview]);
+  createEffect(
+    () => ({ data: slice().data, refreshing: slice().refreshing, error: slice().error }),
+    (s) => {
+      if (!s.data && !s.refreshing && !s.error) void loadOverview();
+    },
+  );
 
   // Lazily resolve token display names (CIP-25/68) for the visible assets. Sequential on purpose: the
   // background metadata cache is a storage read-modify-write, so parallel calls would clobber writes.
-  useEffect(() => {
-    if (!overview) return;
-    let cancelled = false;
-    void (async () => {
-      // Regular assets + CIP-113 programmable tokens (separate bundle, same display-name resolution).
-      for (const a of [...overview.balance.assets, ...(overview.programmable?.assets ?? [])]) {
-        if (fetched.current.has(a.unit)) continue;
-        fetched.current.add(a.unit);
-        try {
-          const md = await wallet.getAssetMetadata(a.unit);
-          if (!cancelled && md?.name) setAssetMeta((m) => ({ ...m, [a.unit]: md }));
-        } catch {
-          // ignore — fall back to the on-chain asset name
+  createEffect(
+    () => ov(),
+    (o) => {
+      if (!o) return;
+      let cancelled = false;
+      void (async () => {
+        // Regular assets + CIP-113 programmable tokens (separate bundle, same display-name resolution).
+        for (const a of [...o.balance.assets, ...(o.programmable?.assets ?? [])]) {
+          if (fetched.has(a.unit)) continue;
+          fetched.add(a.unit);
+          try {
+            const md = await wallet.getAssetMetadata(a.unit);
+            if (!cancelled && md?.name) setAssetMeta((m) => ({ ...m, [a.unit]: md }));
+          } catch {
+            // ignore — fall back to the on-chain asset name
+          }
         }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [overview]);
+      })();
+      return () => {
+        cancelled = true;
+      };
+    },
+  );
 
   // Once an asset's metadata (with an image URI) is in, lazily fetch the art via the SW proxy. Sequential
   // and ref-guarded so we hit each gateway URL at most once.
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      for (const [unit, md] of Object.entries(assetMeta)) {
-        if (md.image === undefined || imgFetched.current.has(unit)) continue;
-        imgFetched.current.add(unit);
-        try {
-          const dataUri = await wallet.getAssetImage(md.image);
-          if (!cancelled && dataUri) setAssetImg((m) => ({ ...m, [unit]: dataUri }));
-        } catch {
-          // ignore — fall back to the generated avatar
+  createEffect(
+    () => assetMeta(),
+    (meta) => {
+      let cancelled = false;
+      void (async () => {
+        for (const [unit, md] of Object.entries(meta)) {
+          if (md.image === undefined || imgFetched.has(unit)) continue;
+          imgFetched.add(unit);
+          try {
+            const dataUri = await wallet.getAssetImage(md.image);
+            if (!cancelled && dataUri) setAssetImg((m) => ({ ...m, [unit]: dataUri }));
+          } catch {
+            // ignore — fall back to the generated avatar
+          }
         }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [assetMeta]);
+      })();
+      return () => {
+        cancelled = true;
+      };
+    },
+  );
 
   async function changeNetwork(n: Network) {
     setSwitchError(null);
@@ -91,9 +112,9 @@ export function Dashboard({ onSend }: { onSend: () => void }) {
       await wallet.updateSettings({ network: n });
       setNetwork(n);
       // Everything cached is network-specific — drop the view data AND the resolved asset metadata.
-      fetched.current.clear();
+      fetched.clear();
       setAssetMeta({});
-      imgFetched.current.clear();
+      imgFetched.clear();
       setAssetImg({});
       invalidate(); // every mounted view self-reloads for the new network (see load effect)
     } catch (e) {
@@ -102,9 +123,10 @@ export function Dashboard({ onSend }: { onSend: () => void }) {
   }
 
   async function copyAddress() {
-    if (!overview) return;
+    const o = ov();
+    if (!o) return;
     try {
-      await navigator.clipboard.writeText(overview.receiveAddress);
+      await navigator.clipboard.writeText(o.receiveAddress);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -112,151 +134,172 @@ export function Dashboard({ onSend }: { onSend: () => void }) {
     }
   }
 
+  const nameOf = (a: AssetBalance) => assetMeta()[a.unit]?.name ?? a.assetNameUtf8 ?? `${a.assetNameHex.slice(0, 12)}…`;
+
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-        <span style={{ fontSize: 13, color: '#2f855a' }}>● Unlocked</span>
-        <select
-          value={network}
-          onChange={(e) => void changeNetwork(e.target.value as Network)}
-          disabled={loading}
-          style={{ fontSize: 12, padding: '2px 4px' }}
-        >
-          {NETWORKS.map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </select>
+      <div class="topbar">
+        <span class="unlock-pill">● Unlocked</span>
+        <div class="row" style={{ gap: '6px' }}>
+          <Show when={network() === 'quantum-dingo'}>
+            <span class="pq-chip">PQ</span>
+          </Show>
+          <select
+            class="net-select"
+            value={network()}
+            onChange={(e) => void changeNetwork(e.currentTarget.value as Network)}
+            disabled={loading()}
+          >
+            <For each={NETWORKS}>
+              {(n) => (
+                <option value={n}>{n}</option>
+              )}
+            </For>
+          </select>
+        </div>
       </div>
-      <div style={{ marginBottom: 12 }}>
+      <div class="mb12">
         <ProviderBadge />
       </div>
 
-      {error && <p style={{ color: '#c53030', fontSize: 13 }}>{error}</p>}
+      {error() && <p class="error-text">{error()}</p>}
 
-      <div style={{ ...card, background: 'linear-gradient(135deg,#2b6cb0,#2c5282)', border: 'none', color: '#fff' }}>
-        <div style={{ fontSize: 12, opacity: 0.85 }}>Total balance</div>
-        <div style={{ fontSize: 30, fontWeight: 700, margin: '2px 0' }}>
-          {loading && !overview ? '…' : overview ? `${formatAda(overview.balance.lovelace)} ₳` : '—'}
-        </div>
+      <div class="card-hero">
+        <div class="section-label">Total balance</div>
+        <Show when={ov()} fallback={<div class="balance-value">{loading() ? '…' : '—'}</div>}>
+          {(o) => (
+            <Show
+              when={adaNumber(o().balance.lovelace) !== null}
+              fallback={
+                <div class="balance-value">
+                  <span>{formatAda(o().balance.lovelace)} ₳</span>
+                </div>
+              }
+            >
+              <div class="balance-value">
+                <Counter
+                  value={adaNumber(o().balance.lovelace) ?? 0}
+                  format={{ maximumFractionDigits: 6 }}
+                  suffix=" ₳"
+                  fontSize={26}
+                  textColor="#f59e0b"
+                />
+              </div>
+            </Show>
+          )}
+        </Show>
       </div>
 
-      {overview && overview.balance.assets.length > 0 && (
-        <div style={card}>
-          <div style={{ fontSize: 12, color: '#718096', marginBottom: 6 }}>
-            Assets ({overview.balance.assets.length})
-          </div>
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0, maxHeight: 160, overflowY: 'auto' }}>
-            {overview.balance.assets.map((a) => {
-              // Prefer the resolved CIP-25/68 display name; fall back to the on-chain (UTF-8) name, then hex.
-              const name = assetMeta[a.unit]?.name ?? a.assetNameUtf8 ?? `${a.assetNameHex.slice(0, 12)}…`;
-              const badge = a.cip67Label === undefined ? undefined : cip67LabelName(a.cip67Label);
-              return (
-                <li
-                  key={a.unit}
-                  style={{ ...assetRow, cursor: 'pointer' }}
-                  onClick={() => setDetail(a)}
-                  title="View details"
-                >
-                  <TokenAvatar policyId={a.policyId} label={name} image={assetImg[a.unit]} />
-                  <span style={{ flex: 1, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {name}
-                    {badge && <span style={tokenBadge}>{badge}</span>}
-                  </span>
-                  <span style={{ fontSize: 13, color: '#4a5568' }}>{a.quantity}</span>
-                </li>
-              );
-            })}
+      <Show when={assets().length > 0}>
+        <div class="card">
+          <div class="section-label">Assets ({assets().length})</div>
+          <ul class="asset-list asset-list-compact">
+            <For each={assets()}>
+              {(a) => {
+                const name = nameOf(a);
+                const badge = a.cip67Label === undefined ? undefined : cip67LabelName(a.cip67Label);
+                return (
+                  <li class="asset-row asset-row-click" onClick={() => setDetail(a)} title="View details">
+                    <TokenAvatar policyId={a.policyId} label={name} image={assetImg()[a.unit]} />
+                    <span class="asset-name ellipsis">
+                      {name}
+                      {badge && <span class="badge">{badge}</span>}
+                    </span>
+                    <span class="asset-qty">{a.quantity}</span>
+                  </li>
+                );
+              }}
+            </For>
           </ul>
         </div>
-      )}
+      </Show>
 
-      {overview?.programmable && overview.programmable.assets.length > 0 && (
-        <div style={card}>
-          <div style={{ fontSize: 12, color: '#718096', marginBottom: 6 }}>
-            Programmable tokens ({overview.programmable.assets.length})
-          </div>
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0, maxHeight: 160, overflowY: 'auto' }}>
-            {overview.programmable.assets.map((a) => {
-              const name = assetMeta[a.unit]?.name ?? a.assetNameUtf8 ?? `${a.assetNameHex.slice(0, 12)}…`;
-              return (
-                <li
-                  key={a.unit}
-                  style={{ ...assetRow, cursor: 'pointer' }}
-                  onClick={() => setDetail(a)}
-                  title="View details"
-                >
-                  <TokenAvatar policyId={a.policyId} label={name} image={assetImg[a.unit]} />
-                  <span style={{ flex: 1, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {name}
-                    <span style={tokenBadge}>CIP-113</span>
-                  </span>
-                  <span style={{ fontSize: 13, color: '#4a5568' }}>{a.quantity}</span>
-                  <button
-                    type="button"
-                    style={progSendBtn}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setProgSend(a);
-                    }}
-                  >
-                    Send
-                  </button>
-                </li>
-              );
-            })}
+      <Show when={progAssets().length > 0}>
+        <div class="card">
+          <div class="section-label">Programmable tokens ({progAssets().length})</div>
+          <ul class="asset-list asset-list-compact">
+            <For each={progAssets()}>
+              {(a) => {
+                const name = nameOf(a);
+                return (
+                  <li class="asset-row asset-row-click" onClick={() => setDetail(a)} title="View details">
+                    <TokenAvatar policyId={a.policyId} label={name} image={assetImg()[a.unit]} />
+                    <span class="asset-name ellipsis">
+                      {name}
+                      <span class="token-badge">CIP-113</span>
+                    </span>
+                    <span class="asset-qty">{a.quantity}</span>
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setProgSend(a);
+                      }}
+                    >
+                      Send
+                    </button>
+                  </li>
+                );
+              }}
+            </For>
           </ul>
-          <p style={{ fontSize: 11, color: '#718096', margin: '6px 0 0' }}>
+          <p class="note">
             Held at the CIP-113 programmable-token contract. Transfers run the issuer’s on-chain
             rules (experimental — testnet configuration required).
           </p>
         </div>
-      )}
+      </Show>
 
-      {progSend && (
-        <ProgrammableSend
-          a={progSend}
-          onClose={() => setProgSend(null)}
-          onDone={() => {
-            setProgSend(null);
-            invalidate(); // submitted transfer changed the balance — mounted views self-reload
-          }}
-        />
-      )}
+      <Show when={progSend()}>
+        {(a) => (
+          <ProgrammableSend
+            a={a()}
+            onClose={() => setProgSend(null)}
+            onDone={() => {
+              setProgSend(null);
+              invalidate(); // submitted transfer changed the balance — mounted views self-reload
+            }}
+          />
+        )}
+      </Show>
 
-      <div style={card}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-          <span style={{ fontSize: 12, color: '#718096' }}>Receive address</span>
-          <button type="button" onClick={() => void copyAddress()} style={copyBtn}>
-            {copied ? 'Copied ✓' : 'Copy'}
+      <div class="card">
+        <div class="row-between mb4">
+          <span class="section-label" style={{ margin: 0 }}>
+            Receive address
+          </span>
+          <button type="button" class="btn btn-secondary btn-sm" onClick={() => void copyAddress()}>
+            {copied() ? 'Copied ✓' : 'Copy'}
           </button>
         </div>
-        <code style={{ fontSize: 11, wordBreak: 'break-all', color: '#2d3748' }} title={overview?.receiveAddress}>
-          {overview ? shortId(overview.receiveAddress, 16) : '…'}
+        <code class="smallbox" title={recv()}>
+          {ov() ? shortId(recv(), 16) : '…'}
         </code>
       </div>
 
-      <button type="button" style={{ ...primaryButton, width: '100%', marginBottom: 8 }} onClick={onSend}>
+      <button type="button" class="btn btn-primary btn-block mb8" onClick={() => props.onSend()}>
         Send
       </button>
-      <div style={{ display: 'flex', gap: 8 }}>
-        <button type="button" style={{ ...primaryButton, flex: 1, background: '#4a5568' }} disabled={loading} onClick={() => void loadOverview()}>
-          {loading ? 'Loading…' : 'Refresh'}
+      <div class="btn-row" style={{ 'margin-top': 0 }}>
+        <button type="button" class="btn btn-muted" disabled={loading()} onClick={() => void loadOverview()}>
+          {loading() ? 'Loading…' : 'Refresh'}
         </button>
-        <button type="button" style={{ ...primaryButton, flex: 1, background: '#4a5568' }} onClick={() => void lock()}>
+        <button type="button" class="btn btn-muted" onClick={() => void lockWallet()}>
           Lock
         </button>
       </div>
 
-      {detail && (
-        <AssetDetail
-          a={detail}
-          meta={assetMeta[detail.unit]}
-          image={assetImg[detail.unit]}
-          onClose={() => setDetail(null)}
-        />
-      )}
+      <Show when={detail()}>
+        {(d) => (
+          <AssetDetail
+            a={d()}
+            meta={assetMeta()[d().unit]}
+            image={assetImg()[d().unit]}
+            onClose={() => setDetail(null)}
+          />
+        )}
+      </Show>
     </div>
   );
 }
@@ -268,23 +311,23 @@ export function Dashboard({ onSend }: { onSend: () => void }) {
  * and that the issuer's on-chain transfer rules run via two withdraw-zero validator invocations.
  * Approval reuses the plain-send machinery — the signed tx is exactly the one summarized (id-bound).
  */
-function ProgrammableSend({ a, onClose, onDone }: { a: AssetBalance; onClose: () => void; onDone: () => void }) {
-  const [to, setTo] = useState('');
-  const [qty, setQty] = useState('');
-  const [built, setBuilt] = useState<BuiltTx | null>(null);
-  const [txHash, setTxHash] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+function ProgrammableSend(props: { a: AssetBalance; onClose: () => void; onDone: () => void }) {
+  const [to, setTo] = createSignal('');
+  const [qty, setQty] = createSignal('');
+  const [built, setBuilt] = createSignal<BuiltTx | null>(null);
+  const [txHash, setTxHash] = createSignal<string | null>(null);
+  const [busy, setBusy] = createSignal(false);
+  const [error, setError] = createSignal<string | null>(null);
 
-  const name = a.assetNameUtf8 ?? `${a.assetNameHex.slice(0, 12)}…`;
-  const validQty = /^\d+$/.test(qty.trim()) && BigInt(qty.trim() || '0') > 0n;
-  const validTo = /^addr(_test)?1[0-9a-z]{20,}$/.test(to.trim());
+  const name = () => props.a.assetNameUtf8 ?? `${props.a.assetNameHex.slice(0, 12)}…`;
+  const validQty = () => /^\d+$/.test(qty().trim()) && BigInt(qty().trim() || '0') > 0n;
+  const validTo = () => /^addr(_test)?1[0-9a-z]{20,}$/.test(to().trim());
 
   async function review() {
     setBusy(true);
     setError(null);
     try {
-      setBuilt(await wallet.buildProgrammableSend(a.unit, to.trim(), qty.trim()));
+      setBuilt(await wallet.buildProgrammableSend(props.a.unit, to().trim(), qty().trim()));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Build failed');
     } finally {
@@ -293,11 +336,12 @@ function ProgrammableSend({ a, onClose, onDone }: { a: AssetBalance; onClose: ()
   }
 
   async function approve() {
-    if (!built) return;
+    const b = built();
+    if (!b) return;
     setBusy(true);
     setError(null);
     try {
-      setTxHash((await wallet.approveSend(built.id)).txHash);
+      setTxHash((await wallet.approveSend(b.id)).txHash);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Submit failed');
     } finally {
@@ -307,227 +351,138 @@ function ProgrammableSend({ a, onClose, onDone }: { a: AssetBalance; onClose: ()
 
   async function cancel() {
     await wallet.cancelSend().catch(() => undefined);
-    onClose();
+    props.onClose();
   }
 
   return (
-    <div style={overlay} onClick={() => void cancel()}>
-      <div style={modalCard} onClick={(e) => e.stopPropagation()}>
-        <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 6 }}>
-          Send {name}
-          <span style={tokenBadge}>CIP-113</span>
+    <div class="overlay" onClick={() => void cancel()}>
+      <div class="modal" onClick={(e) => e.stopPropagation()}>
+        <div class="h2">
+          Send {name()}
+          <span class="token-badge">CIP-113</span>
         </div>
 
-        {txHash ? (
+        <Show
+          when={txHash()}
+          fallback={
+            <Show
+              when={built()}
+              fallback={
+                <div>
+                  <label class="label">Recipient base address (addr…) — their stake credential becomes the owner</label>
+                  <textarea
+                    class="input input-mono"
+                    value={to()}
+                    onInput={(e) => setTo(e.currentTarget.value)}
+                    rows={3}
+                    spellcheck={false}
+                  />
+                  <label class="label">Quantity (you hold {props.a.quantity})</label>
+                  <input
+                    class="input"
+                    value={qty()}
+                    onInput={(e) => setQty(e.currentTarget.value)}
+                    inputmode="numeric"
+                  />
+                  {error() && <p class="warn">{error()}</p>}
+                  <div class="btn-row">
+                    <button type="button" class="btn btn-primary" disabled={!validTo() || !validQty() || busy()} onClick={() => void review()}>
+                      {busy() ? 'Building…' : 'Review'}
+                    </button>
+                    <button type="button" class="btn btn-muted" onClick={() => void cancel()}>
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              }
+            >
+              {(b) => (
+                <div>
+                  <p class="hint">
+                    Review — the tokens move to the recipient’s programmable address (ownership = their
+                    stake credential); the issuer’s transfer rules run on-chain via two validator
+                    invocations. This is an experimental CIP-113 transfer.
+                  </p>
+                  <div class="section-label">Sends</div>
+                  <div class="h3">{b().cip113?.quantity} × {name()}</div>
+                  <div class="label">To (programmable address)</div>
+                  <code class="smallbox">{b().cip113?.toProgrammableAddress}</code>
+                  <div class="label">Recipient (base address entered)</div>
+                  <code class="smallbox">{to().trim()}</code>
+                  <div class="row-between mt8">
+                    <span>Network fee</span>
+                    <span>{formatAda(b().summary.fee)} ₳</span>
+                  </div>
+                  {error() && <p class="warn">{error()}</p>}
+                  <div class="btn-row">
+                    <button type="button" class="btn btn-primary" disabled={busy()} onClick={() => void approve()}>
+                      {busy() ? 'Sending…' : 'Approve & Send'}
+                    </button>
+                    <button type="button" class="btn btn-muted" disabled={busy()} onClick={() => void cancel()}>
+                      Reject
+                    </button>
+                  </div>
+                </div>
+              )}
+            </Show>
+          }
+        >
           <div>
-            <p style={{ fontSize: 13, color: '#2f855a' }}>Submitted ✓</p>
-            <code style={{ fontSize: 11, wordBreak: 'break-all' }}>{txHash}</code>
-            <button type="button" style={{ ...primaryButton, marginTop: 10 }} onClick={onDone}>
+            <p class="ok-text">Submitted ✓</p>
+            <code class="smallbox">{txHash()}</code>
+            <button type="button" class="btn btn-primary mt10" onClick={() => props.onDone()}>
               Done
             </button>
           </div>
-        ) : built ? (
-          <div>
-            <p style={{ fontSize: 12, color: '#718096', margin: '0 0 6px' }}>
-              Review — the tokens move to the recipient’s programmable address (ownership = their
-              stake credential); the issuer’s transfer rules run on-chain via two validator
-              invocations. This is an experimental CIP-113 transfer.
-            </p>
-            <div style={{ fontSize: 12, color: '#718096' }}>Sends</div>
-            <div style={{ fontSize: 14, fontWeight: 700 }}>
-              {built.cip113?.quantity} × {name}
-            </div>
-            <div style={{ fontSize: 12, color: '#718096', marginTop: 6 }}>To (programmable address)</div>
-            <code style={{ fontSize: 11, wordBreak: 'break-all', display: 'block' }}>
-              {built.cip113?.toProgrammableAddress}
-            </code>
-            <div style={{ fontSize: 12, color: '#718096', marginTop: 6 }}>Recipient (base address entered)</div>
-            <code style={{ fontSize: 11, wordBreak: 'break-all', display: 'block' }}>{to.trim()}</code>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginTop: 8 }}>
-              <span>Network fee</span>
-              <span>{formatAda(built.summary.fee)} ₳</span>
-            </div>
-            {error && <p style={{ color: '#c53030', fontSize: 13 }}>{error}</p>}
-            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-              <button type="button" style={{ ...primaryButton, flex: 1 }} disabled={busy} onClick={() => void approve()}>
-                {busy ? 'Sending…' : 'Approve & Send'}
-              </button>
-              <button type="button" style={{ ...primaryButton, flex: 1, background: '#a0aec0' }} disabled={busy} onClick={() => void cancel()}>
-                Reject
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div>
-            <label style={{ display: 'block', fontSize: 12, color: '#4a5568', margin: '6px 0 2px' }}>
-              Recipient base address (addr…) — their stake credential becomes the owner
-            </label>
-            <textarea
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-              rows={3}
-              spellCheck={false}
-              style={{ width: '100%', boxSizing: 'border-box', fontSize: 12, fontFamily: 'monospace' }}
-            />
-            <label style={{ display: 'block', fontSize: 12, color: '#4a5568', margin: '6px 0 2px' }}>
-              Quantity (you hold {a.quantity})
-            </label>
-            <input
-              value={qty}
-              onChange={(e) => setQty(e.target.value)}
-              inputMode="numeric"
-              style={{ width: '100%', boxSizing: 'border-box', fontSize: 13, padding: '6px 8px' }}
-            />
-            {error && <p style={{ color: '#c53030', fontSize: 13 }}>{error}</p>}
-            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-              <button
-                type="button"
-                style={{ ...primaryButton, flex: 1 }}
-                disabled={!validTo || !validQty || busy}
-                onClick={() => void review()}
-              >
-                {busy ? 'Building…' : 'Review'}
-              </button>
-              <button type="button" style={{ ...primaryButton, flex: 1, background: '#a0aec0' }} onClick={() => void cancel()}>
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
+        </Show>
       </div>
     </div>
   );
 }
 
 /** Detail overlay for one native asset: art, decoded name + class, description, and on-chain ids.
- *  All external strings (name/description) render as React text nodes only (CLAUDE.md §1.8/§8). */
-function AssetDetail({
-  a,
-  meta,
-  image,
-  onClose,
-}: {
+ *  All external strings (name/description) render as Solid text nodes only (CLAUDE.md §1.8/§8). */
+function AssetDetail(props: {
   a: AssetBalance;
   meta: AssetMetadata | undefined;
   image: string | undefined;
   onClose: () => void;
 }) {
-  const name = meta?.name ?? a.assetNameUtf8 ?? `${a.assetNameHex.slice(0, 12)}…`;
-  const badge = a.cip67Label === undefined ? undefined : cip67LabelName(a.cip67Label);
+  const name = () => props.meta?.name ?? props.a.assetNameUtf8 ?? `${props.a.assetNameHex.slice(0, 12)}…`;
+  const badge = () => (props.a.cip67Label === undefined ? undefined : cip67LabelName(props.a.cip67Label));
   return (
-    <div style={overlay} onClick={onClose}>
-      <div style={modalCard} onClick={(e) => e.stopPropagation()}>
-        <button type="button" aria-label="Close" style={closeBtn} onClick={onClose}>
+    <div class="overlay" onClick={() => props.onClose()}>
+      <div class="modal" onClick={(e) => e.stopPropagation()}>
+        <button type="button" aria-label="Close" class="close-x" onClick={() => props.onClose()}>
           ×
         </button>
-        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 10 }}>
-          <TokenAvatar policyId={a.policyId} label={name} image={image} size={96} />
+        <div style={{ display: 'flex', 'justify-content': 'center', 'margin-bottom': '10px' }}>
+          <TokenAvatar policyId={props.a.policyId} label={name()} image={props.image} size={96} />
         </div>
-        <div style={{ fontWeight: 700, fontSize: 16, textAlign: 'center' }}>
-          {name}
-          {badge && <span style={tokenBadge}>{badge}</span>}
+        <div class="h2 center-text">
+          {name()}
+          {badge() && <span class="badge">{badge()}</span>}
         </div>
-        {meta?.description && (
-          <p style={{ fontSize: 13, color: '#4a5568', marginTop: 8 }}>{meta.description}</p>
-        )}
-        <div style={detailRow}>
+        <Show when={props.meta?.description}>{(d) => <p class="hint">{d()}</p>}</Show>
+        <div class="detail-row">
           <span>Quantity</span>
-          <span>{a.quantity}</span>
+          <span>{props.a.quantity}</span>
         </div>
-        {meta?.decimals !== undefined && (
-          <div style={detailRow}>
+        <Show when={props.meta && props.meta.decimals !== undefined}>
+          <div class="detail-row">
             <span>Decimals</span>
-            <span>{meta.decimals}</span>
+            <span>{props.meta?.decimals}</span>
           </div>
-        )}
-        <div style={detailRow}>
+        </Show>
+        <div class="detail-row">
           <span>Policy</span>
-          <code style={{ fontSize: 11, wordBreak: 'break-all' }}>{a.policyId}</code>
+          <code style={{ 'font-size': '11px', 'word-break': 'break-all' }}>{props.a.policyId}</code>
         </div>
-        <div style={detailRow}>
+        <div class="detail-row">
           <span>Asset name</span>
-          <code style={{ fontSize: 11, wordBreak: 'break-all' }}>{a.assetNameHex || '(empty)'}</code>
+          <code style={{ 'font-size': '11px', 'word-break': 'break-all' }}>{props.a.assetNameHex || '(empty)'}</code>
         </div>
       </div>
     </div>
   );
 }
-
-const assetRow: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 8,
-  padding: '5px 0',
-  borderBottom: '1px solid #edf2f7',
-};
-const copyBtn: React.CSSProperties = {
-  fontSize: 11,
-  color: '#2b6cb0',
-  background: 'transparent',
-  border: '1px solid #cbd5e0',
-  borderRadius: 5,
-  padding: '2px 8px',
-  cursor: 'pointer',
-};
-const progSendBtn: React.CSSProperties = {
-  marginLeft: 8,
-  fontSize: 11,
-  color: '#2b6cb0',
-  background: 'transparent',
-  border: '1px solid #cbd5e0',
-  borderRadius: 5,
-  padding: '2px 8px',
-  cursor: 'pointer',
-};
-const tokenBadge: React.CSSProperties = {
-  marginLeft: 6,
-  fontSize: 10,
-  fontWeight: 600,
-  color: '#4a5568',
-  background: '#edf2f7',
-  borderRadius: 4,
-  padding: '1px 5px',
-  verticalAlign: 'middle',
-};
-const overlay: React.CSSProperties = {
-  position: 'fixed',
-  inset: 0,
-  background: 'rgba(0,0,0,0.45)',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  padding: 16,
-  zIndex: 50,
-};
-const modalCard: React.CSSProperties = {
-  position: 'relative',
-  background: '#fff',
-  borderRadius: 12,
-  padding: 18,
-  width: '100%',
-  maxWidth: 320,
-  maxHeight: '90%',
-  overflowY: 'auto',
-  boxShadow: '0 10px 30px rgba(0,0,0,0.25)',
-};
-const closeBtn: React.CSSProperties = {
-  position: 'absolute',
-  top: 8,
-  right: 10,
-  border: 'none',
-  background: 'transparent',
-  fontSize: 22,
-  lineHeight: 1,
-  color: '#718096',
-  cursor: 'pointer',
-};
-const detailRow: React.CSSProperties = {
-  display: 'flex',
-  justifyContent: 'space-between',
-  gap: 10,
-  fontSize: 12,
-  color: '#4a5568',
-  borderTop: '1px solid #edf2f7',
-  padding: '6px 0',
-  marginTop: 4,
-};

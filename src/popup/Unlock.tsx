@@ -1,52 +1,40 @@
 // Unlock screen (T1.7). Sends the password to the background to derive the key + decrypt the vault.
 // The password lives only in this component's transient state and the single RPC call — never logged.
-import { useState } from 'react';
-import { useWallet } from './store';
-import { primaryButton } from './App';
+import { createSignal } from 'solid-js';
+import { unlockWallet, walletError } from './store';
 
 export function Unlock() {
-  const { unlock, error } = useWallet();
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [password, setPassword] = createSignal('');
+  const [busy, setBusy] = createSignal(false);
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: SubmitEvent) {
     e.preventDefault();
-    if (!password || busy) return;
+    const pw = password();
+    if (!pw || busy()) return;
     setBusy(true);
-    const ok = await unlock(password);
+    const ok = await unlockWallet(pw);
     setBusy(false);
     if (ok) setPassword(''); // clear from component memory on success
   }
 
   return (
     <form onSubmit={submit}>
-      <label htmlFor="pw" style={{ fontSize: 13, color: '#444' }}>
+      <label for="pw" class="field-label" style={{ display: 'block' }}>
         Password
       </label>
       <input
         id="pw"
         type="password"
-        autoFocus
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        style={input}
+        autofocus
+        class="input"
+        style={{ margin: '6px 0 4px' }}
+        value={password()}
+        onInput={(e) => setPassword(e.currentTarget.value)}
       />
-      {error && (
-        <p style={{ color: '#c53030', fontSize: 13, margin: '8px 0' }}>{error}</p>
-      )}
-      <button type="submit" disabled={!password || busy} style={primaryButton}>
-        {busy ? 'Unlocking…' : 'Unlock'}
+      {walletError() && <p class="warn">{walletError()}</p>}
+      <button type="submit" class="btn btn-primary btn-block mt12" disabled={!password() || busy()}>
+        {busy() ? 'Unlocking…' : 'Unlock'}
       </button>
     </form>
   );
 }
-
-const input: React.CSSProperties = {
-  width: '100%',
-  boxSizing: 'border-box',
-  padding: '8px 10px',
-  margin: '6px 0 4px',
-  fontSize: 14,
-  border: '1px solid #cbd5e0',
-  borderRadius: 6,
-};

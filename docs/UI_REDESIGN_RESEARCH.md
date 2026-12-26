@@ -195,6 +195,29 @@ Minimal extension built in `~/.hermes/profiles/don-harmonic-cardano-developer/ca
 - **Verdict: GO** — Solid 2 + Vite 8 + crxjs 2.7.1 MV3 works; proceed to port popup/options (Home slice
   first), background SW/content logic untouched.
 
+## 11. Port result (2026-12-26) — COMPLETE
+
+Full React 18 → SolidJS 2 port of `src/popup/*` (App, Unlock, Home, Dashboard, History, Utxos, Send,
+Connect, ProviderSettings, ui, store) and `src/options/*` (Options, Onboarding, Settings, Ledger) done:
+
+- Toolchain: removed `react`, `react-dom`, `zustand`, `@vitejs/plugin-react`, React types/ESLint
+  react-hooks plugin; added `solid-js` 2.0.6, `@solidjs/web` 2.0.6, `@solidjs/vite-plugin` 3.0.1
+  (exact pins); tsconfig `jsx: preserve`, `jsxImportSource: @solidjs/web`; Vite plugins `[solid(), crx({manifest})]`.
+- Store: zustand → module-level Solid signals (`network`, `overview`, `history`, `utxos`, `status`,
+  `loading`, `walletError`) + exported async loaders/invalidate, same stale-while-revalidate semantics.
+- Styling: `src/ui/theme.css` Harmonic Resonance tokens (obsidian surfaces, teal harmonic scale,
+  buildooor amber accent, blueprint grid) + shared class system; vendor SolidBits `Counter` (animated
+  balance) and `FoldSend` (approve button) under `src/ui/solidbits/`. All 10 views restyled with cards,
+  chips (PQ badge for quantum-dingo), tabs, buttons, modals, seed grid; all existing labels/ids kept.
+- Reactivity traps fixed: no top-level signal early returns (Home, Send, Connect); Connect approval body
+  reactive to `payloadPending → decoded` storage update; Show callback accessors instead of non-null `!`.
+- Verification: `npm run typecheck` clean; `npm run build` clean (dist manifest + popup/options HTML,
+  sw, content, inpage WAR); `npm run test` 429 passed / 4 skipped; Playwright **12/12 e2e pass**
+  (wallet lifecycle/onboarding, dApp connect/reject, send review→approve CBOR match, signData, bulk
+  CIP-103, test dApp) with `TMPDIR=/tmp`; UI ESLint clean (repo-wide lint still shows pre-existing
+  `test/pq*.test.ts` errors, unrelated). Note: e2e testdapp needs a dummy `VITE_BLOCKFROST_PROJECT_ID_PREVIEW`
+  at `npm run build:dapp` if `.env` is absent (pre-existing test-dapp throws on empty project id).
+
 ## 9. Sources (checked 2026-12-26)
 
 - Eternl: https://eternl.io/landing/setup ; https://cardanoada.asia/wallets/eternl/ (feature review)

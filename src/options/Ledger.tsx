@@ -5,9 +5,9 @@
 // over the wallet client. Shared flow: pair → import the account xpub (watch-only, no keys in the
 // browser) → balance/receive → send with the decoded summary shown FIRST (CLAUDE.md §1.5), then the
 // device as the final signer + physical consent gate. Chain/device strings are text nodes only (§1.8).
-import { useCallback, useEffect, useState } from 'react';
+import { createSignal, For, onSettled, Show } from 'solid-js';
 import { wallet } from '../shared/walletClient';
-import type { HwAccountView, HwBuiltTx, WalletOverview } from '../shared/internal';
+import type { HwAccountView, HwBuiltTx, WalletOverview, SubmitResult } from '../shared/internal';
 import { withLedger, readAccountXpub, signOnLedger } from './ledgerDevice';
 import { formatAda } from '../popup/ui';
 
@@ -20,22 +20,22 @@ function adaToLovelace(ada: string): string | null {
 }
 
 export function Ledger() {
-  const [accounts, setAccounts] = useState<HwAccountView[] | null>(null);
-  const [selected, setSelected] = useState<HwAccountView | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [accounts, setAccounts] = createSignal<HwAccountView[] | null>(null);
+  const [selected, setSelected] = createSignal<HwAccountView | null>(null);
+  const [status, setStatus] = createSignal<string | null>(null);
+  const [busy, setBusy] = createSignal(false);
 
-  const refresh = useCallback(async () => {
+  async function refresh() {
     try {
       setAccounts(await wallet.hwListAccounts());
     } catch (e) {
       setStatus(e instanceof Error ? e.message : 'Failed to load hardware accounts');
     }
-  }, []);
+  }
 
-  useEffect(() => {
+  onSettled(() => {
     void refresh();
-  }, [refresh]);
+  });
 
   async function connectLedger() {
     setBusy(true);
@@ -70,109 +70,113 @@ export function Ledger() {
 
   async function forget(id: string) {
     await wallet.hwForgetAccount(id);
-    if (selected?.id === id) setSelected(null);
+    if (selected()?.id === id) setSelected(null);
     await refresh();
   }
 
   return (
-    <section style={card}>
-      <h2 style={{ fontSize: 16, margin: '0 0 4px' }}>Hardware wallets</h2>
-      <p style={hint}>
+    <section class="options-card">
+      <h2 class="h2" style={{ margin: '0 0 4px' }}>Hardware wallets</h2>
+      <p class="hint">
         Watch-only pairing: the wallet stores the account public key; private keys never leave the
         device, and every transaction is confirmed on its screen.
       </p>
 
-      {status && <p style={{ ...hint, color: '#2b6cb0' }}>{status}</p>}
+      {status() && <p class="accent-text">{status()}</p>}
 
-      {accounts === null ? (
-        <p style={hint}>Loading…</p>
-      ) : (
-        <>
-          <ul style={{ listStyle: 'none', padding: 0, margin: '10px 0' }}>
-            {accounts.map((a) => (
-              <li key={a.id} style={accountRow}>
-                <button type="button" style={{ ...secondary, flex: 1, textAlign: 'left' }} onClick={() => setSelected(a)}>
-                  {a.label} {selected?.id === a.id ? '◂' : ''}
+      <Show when={accounts()} fallback={<p class="hint">Loading…</p>}>
+        <ul style={{ 'list-style': 'none', padding: 0, margin: '10px 0' }}>
+          <For each={accounts() ?? []}>
+            {(a) => (
+              <li class="row" style={{ margin: '6px 0' }}>
+                <button type="button" class="btn btn-secondary grow" style={{ 'text-align': 'left' }} onClick={() => setSelected(a)}>
+                  {a.label} {selected()?.id === a.id ? '◂' : ''}
                 </button>
-                <button type="button" style={dangerLink} onClick={() => void forget(a.id)}>
+                <button type="button" class="btn btn-danger btn-sm" onClick={() => void forget(a.id)}>
                   Forget
                 </button>
               </li>
-            ))}
-          </ul>
-          <button type="button" style={primary} disabled={busy} onClick={() => void connectLedger()}>
+            )}
+          </For>
+        </ul>
+        <div class="btn-row" style={{ 'margin-top': 0 }}>
+          <button type="button" class="btn btn-primary" disabled={busy()} onClick={() => void connectLedger()}>
             Connect Ledger
-          </button>{' '}
-          <button type="button" style={primary} disabled={busy} onClick={() => void connectTrezor()}>
+          </button>
+          <button type="button" class="btn btn-primary" disabled={busy()} onClick={() => void connectTrezor()}>
             Connect Trezor
           </button>
-        </>
-      )}
+        </div>
+      </Show>
 
-      {selected && <LedgerAccount key={selected.id} account={selected} />}
+      <Show when={selected()} keyed>
+        {(account) => <LedgerAccount account={account} />}
+      </Show>
     </section>
   );
 }
 
-function LedgerAccount({ account }: { account: HwAccountView }) {
-  const [overview, setOverview] = useState<WalletOverview | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
+function LedgerAccount(props: { account: HwAccountView }) {
+  const [overview, setOverview] = createSignal<WalletOverview | null>(null);
+  const [error, setError] = createSignal<string | null>(null);
+  const [sending, setSending] = createSignal(false);
 
-  const load = useCallback(async () => {
+  async function load() {
     setError(null);
     try {
-      setOverview(await wallet.hwOverview(account.id));
+      setOverview(await wallet.hwOverview(props.account.id));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load account');
     }
-  }, [account.id]);
+  }
 
-  useEffect(() => {
+  onSettled(() => {
     void load();
-  }, [load]);
+  });
 
   return (
-    <div style={{ marginTop: 16, borderTop: '1px solid #e2e8f0', paddingTop: 12 }}>
-      <h3 style={{ fontSize: 14, margin: '0 0 6px' }}>{account.label}</h3>
-      {error && <p style={{ ...hint, color: '#c53030' }}>{error}</p>}
-      {!overview ? (
-        <p style={hint}>Loading balance…</p>
-      ) : (
-        <>
-          <p style={{ fontSize: 22, fontWeight: 700, margin: '4px 0' }}>{formatAda(overview.balance.lovelace)} ₳</p>
-          {overview.balance.assets.length > 0 && (
-            <p style={hint}>+ {overview.balance.assets.length} native asset(s)</p>
-          )}
-          <p style={hint}>
-            Receive address (network: {overview.network}):
-            <br />
-            <code style={{ fontSize: 11, wordBreak: 'break-all' }}>{overview.receiveAddress}</code>
-          </p>
-          <button type="button" style={secondary} onClick={() => void load()}>
-            Refresh
-          </button>{' '}
-          <button type="button" style={primary} onClick={() => setSending(true)}>
-            Send
-          </button>
-          {sending && <HwSend account={account} onDone={() => void load()} onClose={() => setSending(false)} />}
-        </>
-      )}
+    <div class="hr">
+      <h3 class="h3">{props.account.label}</h3>
+      {error() && <p class="error-text">{error()}</p>}
+      <Show when={overview()} fallback={<p class="hint">Loading balance…</p>}>
+        {(ov) => (
+          <>
+            <p class="amount-xl">{formatAda(ov().balance.lovelace)} ₳</p>
+            {ov().balance.assets.length > 0 && <p class="hint">+ {ov().balance.assets.length} native asset(s)</p>}
+            <p class="hint">
+              Receive address (network: {ov().network}):
+              <br />
+              <code class="smallbox">{ov().receiveAddress}</code>
+            </p>
+            <div class="btn-row" style={{ 'margin-top': 0 }}>
+              <button type="button" class="btn btn-secondary" onClick={() => void load()}>
+                Refresh
+              </button>
+              <button type="button" class="btn btn-primary" onClick={() => setSending(true)}>
+                Send
+              </button>
+            </div>
+            <Show when={sending()}>
+              <HwSend account={props.account} onDone={() => void load()} onClose={() => setSending(false)} />
+            </Show>
+          </>
+        )}
+      </Show>
     </div>
   );
 }
 
-function HwSend({ account, onDone, onClose }: { account: HwAccountView; onDone: () => void; onClose: () => void }) {
-  const accountId = account.id;
-  const [to, setTo] = useState('');
-  const [ada, setAda] = useState('');
-  const [built, setBuilt] = useState<HwBuiltTx | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<string | null>(null);
-  const [txHash, setTxHash] = useState<string | null>(null);
+function HwSend(props: { account: HwAccountView; onDone: () => void; onClose: () => void }) {
+  const accountId = () => props.account.id;
+  const [to, setTo] = createSignal('');
+  const [ada, setAda] = createSignal('');
+  const [built, setBuilt] = createSignal<HwBuiltTx | null>(null);
+  const [busy, setBusy] = createSignal(false);
+  const [status, setStatus] = createSignal<string | null>(null);
+  const [txHash, setTxHash] = createSignal<string | null>(null);
 
   async function build() {
-    const lovelace = adaToLovelace(ada);
+    const lovelace = adaToLovelace(ada());
     if (lovelace === null) {
       setStatus('Enter a valid amount (up to 6 decimals).');
       return;
@@ -180,7 +184,7 @@ function HwSend({ account, onDone, onClose }: { account: HwAccountView; onDone: 
     setBusy(true);
     setStatus(null);
     try {
-      setBuilt(await wallet.hwBuildSend(accountId, to.trim(), lovelace));
+      setBuilt(await wallet.hwBuildSend(accountId(), to().trim(), lovelace));
     } catch (e) {
       setStatus(e instanceof Error ? e.message : 'Build failed');
     } finally {
@@ -191,27 +195,28 @@ function HwSend({ account, onDone, onClose }: { account: HwAccountView; onDone: 
   async function cancel() {
     await wallet.hwCancelSend().catch(() => undefined);
     setBuilt(null);
-    onClose();
+    props.onClose();
   }
 
   async function signAndSubmit() {
-    if (!built) return;
+    const b = built();
+    if (!b) return;
     setBusy(true);
     setStatus('Review and confirm the transaction on your device…');
     try {
-      let res;
-      if (account.kind === 'trezor') {
+      let res: SubmitResult;
+      if (props.account.kind === 'trezor') {
         // Trezor: the SW drives the Trezor Connect popup, verifies the witnesses, and submits.
-        res = await wallet.hwTrezorSign(built.id);
+        res = await wallet.hwTrezorSign(b.id);
       } else {
         // Ledger: this page drives the device over WebHID; the SW verifies + submits.
-        const { deviceTxHashHex, witnesses } = await withLedger((app) => signOnLedger(app, built.ledgerTx));
+        const { deviceTxHashHex, witnesses } = await withLedger((app) => signOnLedger(app, b.ledgerTx));
         setStatus('Submitting…');
-        res = await wallet.hwSubmitSigned(built.id, deviceTxHashHex, witnesses);
+        res = await wallet.hwSubmitSigned(b.id, deviceTxHashHex, witnesses);
       }
       setTxHash(res.txHash);
       setStatus(null);
-      onDone();
+      props.onDone();
     } catch (e) {
       setStatus(e instanceof Error ? e.message : 'Signing failed');
     } finally {
@@ -219,97 +224,84 @@ function HwSend({ account, onDone, onClose }: { account: HwAccountView; onDone: 
     }
   }
 
-  if (txHash) {
-    return (
-      <div style={panel}>
-        <p style={hint}>Submitted ✓</p>
-        <code style={{ fontSize: 11, wordBreak: 'break-all' }}>{txHash}</code>
-        <div style={{ marginTop: 8 }}>
-          <button type="button" style={secondary} onClick={onClose}>
+  return (
+    <Show
+      when={txHash()}
+      fallback={
+        <Show
+          when={built()}
+          fallback={
+            <div class="panel">
+              <h4 class="h4">Send from {props.account.label}</h4>
+              <input
+                class="input input-mono"
+                placeholder="Recipient address (addr…)"
+                value={to()}
+                onInput={(e) => setTo(e.currentTarget.value)}
+              />
+              <input
+                class="input mt8"
+                placeholder="Amount in ADA"
+                value={ada()}
+                onInput={(e) => setAda(e.currentTarget.value)}
+              />
+              {status() && <p class="error-text">{status()}</p>}
+              <div class="btn-row">
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  disabled={busy() || !to() || !ada()}
+                  onClick={() => void build()}
+                >
+                  {busy() ? 'Building…' : 'Continue'}
+                </button>
+                <button type="button" class="btn btn-secondary" disabled={busy()} onClick={() => void cancel()}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          }
+        >
+          {(b) => (
+            <div class="panel">
+              <h4 class="h4">Review transaction</h4>
+              <For each={b().summary.outputs}>
+                {(o) => (
+                  <p class="hint" style={{ margin: '4px 0' }}>
+                    {o.isOwn ? 'Change (back to this account)' : 'To'}:{' '}
+                    <code class="mono" style={{ 'font-size': '11px', 'word-break': 'break-all' }}>
+                      {o.address}
+                    </code>
+                    <br />
+                    <b>{formatAda(o.value.lovelace)} ₳</b>
+                    {o.value.assets.length > 0 ? ` + ${o.value.assets.length} asset(s)` : ''}
+                  </p>
+                )}
+              </For>
+              <p class="hint">Fee: {formatAda(b().summary.fee)} ₳</p>
+              {status() && <p class="accent-text">{status()}</p>}
+              <div class="btn-row" style={{ 'margin-top': '8px' }}>
+                <button type="button" class="btn btn-primary" disabled={busy()} onClick={() => void signAndSubmit()}>
+                  Sign on device
+                </button>
+                <button type="button" class="btn btn-secondary" disabled={busy()} onClick={() => void cancel()}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </Show>
+      }
+    >
+      <div class="panel">
+        <p class="ok-text">Submitted ✓</p>
+        <code class="smallbox">{txHash()}</code>
+        <div class="mt8">
+          <button type="button" class="btn btn-secondary" onClick={() => props.onClose()}>
             Close
           </button>
         </div>
       </div>
-    );
-  }
-
-  // Review step (§1.5): the decoded outputs/fee are shown BEFORE the device is ever invoked; the
-  // device screen is the second, physical check of the same values.
-  if (built) {
-    return (
-      <div style={panel}>
-        <h4 style={{ fontSize: 13, margin: '0 0 6px' }}>Review transaction</h4>
-        {built.summary.outputs.map((o, i) => (
-          <p key={i} style={{ ...hint, margin: '4px 0' }}>
-            {o.isOwn ? 'Change (back to this account)' : 'To'}:{' '}
-            <code style={{ fontSize: 11, wordBreak: 'break-all' }}>{o.address}</code>
-            <br />
-            <b>{formatAda(o.value.lovelace)} ₳</b>
-            {o.value.assets.length > 0 ? ` + ${o.value.assets.length} asset(s)` : ''}
-          </p>
-        ))}
-        <p style={hint}>Fee: {formatAda(built.summary.fee)} ₳</p>
-        {status && <p style={{ ...hint, color: '#2b6cb0' }}>{status}</p>}
-        <button type="button" style={primary} disabled={busy} onClick={() => void signAndSubmit()}>
-          Sign on device
-        </button>{' '}
-        <button type="button" style={secondary} disabled={busy} onClick={() => void cancel()}>
-          Cancel
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <div style={panel}>
-      <h4 style={{ fontSize: 13, margin: '0 0 6px' }}>Send from {account.label}</h4>
-      <input
-        style={input}
-        placeholder="Recipient address (addr…)"
-        value={to}
-        onChange={(e) => setTo(e.target.value)}
-      />
-      <input style={input} placeholder="Amount in ADA" value={ada} onChange={(e) => setAda(e.target.value)} />
-      {status && <p style={{ ...hint, color: '#c53030' }}>{status}</p>}
-      <button type="button" style={primary} disabled={busy || !to || !ada} onClick={() => void build()}>
-        {busy ? 'Building…' : 'Continue'}
-      </button>{' '}
-      <button type="button" style={secondary} disabled={busy} onClick={() => void cancel()}>
-        Cancel
-      </button>
-    </div>
+    </Show>
   );
 }
-
-const card: React.CSSProperties = { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 20, marginTop: 16 };
-const hint: React.CSSProperties = { fontSize: 13, color: '#4a5568' };
-const panel: React.CSSProperties = { marginTop: 12, background: '#f7fafc', borderRadius: 8, padding: 12 };
-const input: React.CSSProperties = {
-  display: 'block',
-  width: '100%',
-  boxSizing: 'border-box',
-  fontSize: 13,
-  padding: '7px 9px',
-  margin: '6px 0',
-  border: '1px solid #cbd5e0',
-  borderRadius: 6,
-};
-const primary: React.CSSProperties = {
-  fontSize: 13,
-  fontWeight: 600,
-  color: '#fff',
-  background: '#2b6cb0',
-  border: 'none',
-  borderRadius: 6,
-  padding: '8px 14px',
-  cursor: 'pointer',
-};
-const secondary: React.CSSProperties = { ...primary, color: '#2b6cb0', background: 'transparent', border: '1px solid #cbd5e0' };
-const dangerLink: React.CSSProperties = {
-  fontSize: 12,
-  color: '#c53030',
-  background: 'transparent',
-  border: 'none',
-  cursor: 'pointer',
-};
-const accountRow: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, margin: '6px 0' };

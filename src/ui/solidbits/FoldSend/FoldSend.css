@@ -1,0 +1,152 @@
+.fold-send {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  outline-offset: 3px;
+  appearance: none;
+  font-family: inherit;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  user-select: none;
+  touch-action: manipulation;
+  isolation: isolate;
+}
+.fold-send:focus-visible {
+  outline: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+}
+.fold-send__surface {
+  position: absolute;
+  height: 100%;
+  max-width: 100%;
+  pointer-events: none;
+  box-shadow:
+    0 1px 2px #0000000a,
+    0 0 0 1px light-dark(#0000000e, transparent);
+}
+.fold-send__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  max-width: 100%;
+  pointer-events: none;
+}
+.fold-send__tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  perspective: 160px;
+}
+.fold-send__plane {
+  position: absolute;
+  inset: 0;
+  display: block;
+  transform-style: preserve-3d;
+}
+.fold-send__paper {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.fold-send__trail {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.fold-send__label {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+}
+.fold-send__text {
+  display: block;
+  padding-left: 9px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+}
+.fold-send__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* added keyframes for the Solid port (motion/react animations replaced by CSS) */
+@media (prefers-reduced-motion: no-preference) {
+  .fold-send:not([disabled]):not([data-state='fold']):not([data-state='wait']):not([data-state='fly']):not([data-state='done']):not([data-state='error']):active { transform: scale(0.965); }
+
+  .fold-send[data-state='fold'] .fold-send__paper {
+    animation: fold-paper var(--fold-ms, 480ms) ease-in-out both;
+  }
+  @keyframes fold-paper {
+    0% { transform: scale(1) rotate(0deg) rotateX(0deg); }
+    33% { transform: scale(0.86) rotate(-16deg) rotateX(58deg); }
+    63% { transform: scale(1) rotate(0deg) rotateX(-10deg); }
+    100% { transform: scale(1) rotate(0deg) rotateX(0deg); }
+  }
+
+  .fold-send[data-state='wait'] .fold-send__plane {
+    animation: fold-wait 1.15s ease-in-out infinite;
+  }
+  @keyframes fold-wait {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    50% { transform: translateY(-2px) rotate(-4deg); }
+  }
+
+  .fold-send[data-state='fly'] .fold-send__plane {
+    animation: fold-fly var(--flight-ms, 570ms) ease-in both;
+  }
+  @keyframes fold-fly {
+    0% { transform: translate(0, 0) rotate(0deg) rotateX(0deg) scale(1); opacity: 1; }
+    18% { transform: translate(-6px, 2px) rotate(6deg) rotateX(23deg) scale(0.94); opacity: 1; }
+    46% { transform: translate(calc(var(--fold-travel, 120px) * 0.15), calc(var(--fold-h, 50px) * -0.1)) rotate(-6deg) rotateX(4deg) scale(1.1); opacity: 1; }
+    74% { transform: translate(calc(var(--fold-travel, 120px) * 0.57), calc(var(--fold-h, 50px) * -0.76)) rotate(-23deg) rotateX(-24deg) scale(0.94); opacity: 0.92; }
+    100% { transform: translate(var(--fold-travel, 120px), calc(var(--fold-h, 50px) * -2.2)) rotate(-43deg) rotateX(-55deg) scale(0.55); opacity: 0; }
+  }
+
+  .fold-send[data-state='fly'] .fold-send__trail-line {
+    stroke-dasharray: 1;
+    animation: fold-trail var(--flight-ms, 570ms) ease-in both;
+  }
+  .fold-send[data-state='fly'] .fold-send__trail-line--wide {
+    animation-delay: 20ms;
+  }
+  @keyframes fold-trail {
+    0%, 100% { stroke-dashoffset: 1; opacity: 0; }
+    40% { stroke-dashoffset: 0.84; opacity: 0.5; }
+    70% { stroke-dashoffset: 0.72; opacity: 0.36; }
+  }
+
+  .fold-send__status {
+    animation: fold-status 180ms cubic-bezier(.22,1,.36,1) both;
+  }
+  @keyframes fold-status {
+    from { transform: scale(0.65) rotate(-10deg); opacity: 0; }
+    to { transform: scale(1) rotate(0deg); opacity: 1; }
+  }
+  .fold-send__check {
+    stroke-dasharray: 1;
+    animation: fold-check 260ms cubic-bezier(.22,1,.36,1) both;
+  }
+  @keyframes fold-check {
+    from { stroke-dashoffset: 1; }
+    to { stroke-dashoffset: 0; }
+  }
+}
