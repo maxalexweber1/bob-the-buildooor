@@ -146,10 +146,11 @@ describe('P3 PQ signing + witness-size fee', () => {
     expect(toHex(back.body.hash.toBuffer())).toBe(toHex(unsigned.body.hash.toBuffer()));
     const wit = back.witnesses.vkeyWitnesses?.[0];
     expect(wit).toBeDefined();
-    expect(wit!.vkey.toBuffer()).toHaveLength(1316);
-    expect(wit!.signature.toBuffer()).toHaveLength(2424);
-    expect(toHex(wit!.vkey.toBuffer())).toBe(toHex(signer.vkeyObject));
-    expect(pqVerify(wit!.signature.toBuffer(), wit!.vkey.toBuffer(), back.body.hash.toBuffer())).toBe(true);
+    if (!wit) throw new Error('expected a vkey witness');
+    expect(wit.vkey.toBuffer()).toHaveLength(1316);
+    expect(wit.signature.toBuffer()).toHaveLength(2424);
+    expect(toHex(wit.vkey.toBuffer())).toBe(toHex(signer.vkeyObject));
+    expect(pqVerify(wit.signature.toBuffer(), wit.vkey.toBuffer(), back.body.hash.toBuffer())).toBe(true);
   });
 
   it('signTxWitnessSetPq returns only the added CIP-0206 witnesses', () => {
@@ -158,7 +159,8 @@ describe('P3 PQ signing + witness-size fee', () => {
     const witHex = signTxWitnessSetPq(unsignedHex, [signer]);
     const ws = TxWitnessSet.fromCbor(witHex);
     expect(ws.vkeyWitnesses).toHaveLength(1);
-    const wit = ws.vkeyWitnesses![0]!;
+    const wit = ws.vkeyWitnesses?.[0];
+    if (!wit) throw new Error('expected a vkey witness');
     expect(wit.vkey.toBuffer()).toHaveLength(1316);
     expect(pqVerify(wit.signature.toBuffer(), wit.vkey.toBuffer(), Tx.fromCbor(unsignedHex).body.hash.toBuffer())).toBe(true);
   });

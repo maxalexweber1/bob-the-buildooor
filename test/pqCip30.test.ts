@@ -22,7 +22,7 @@ const h = vi.hoisted(() => {
     getGenesisInfos: vi.fn(async () => ({})),
     getAssetAddresses: vi.fn(async () => [] as Array<{ address: string; quantity: string }>),
   };
-  const discoverChain = vi.fn(async (_root: unknown, _network: string, _role: number) => [] as unknown[]);
+  const discoverChain = vi.fn(async () => [] as unknown[]);
   const openApproval = vi.fn(async () => ({ reqId: 'req-test', decision: Promise.resolve(state.approve) }));
   const setApprovalPayload = vi.fn(async () => undefined);
   const cancelApproval = vi.fn(async () => undefined);
@@ -93,7 +93,8 @@ function dingoUnsignedTx(hexId = 'aa'): string {
 function checkWitness(witHex: string, bodyHash: Uint8Array): void {
   const ws = TxWitnessSet.fromCbor(witHex);
   expect(ws.vkeyWitnesses).toHaveLength(1);
-  const w = ws.vkeyWitnesses![0]!;
+  const w = ws.vkeyWitnesses?.[0];
+  if (!w) throw new Error('expected a vkey witness');
   expect(w.vkey.toBuffer()).toHaveLength(1316);
   expect(w.signature.toBuffer()).toHaveLength(2424);
   expect(pqVerify(w.signature.toBuffer(), w.vkey.toBuffer(), bodyHash)).toBe(true);
@@ -132,10 +133,12 @@ describe('handleCip30 on quantum-dingo (PQ keyring)', () => {
     h.state.ext.set(ORIGIN, [95]);
     const used = (await handleCip30('getUsedAddresses', [], ORIGIN)) as string[];
     expect(used).toHaveLength(1);
-    expect(Address.fromBytes(fromHex(used[0]!)).toString()).toBe(ownPq);
+    if (!used[0]) throw new Error('expected a used address');
+    expect(Address.fromBytes(fromHex(used[0])).toString()).toBe(ownPq);
 
     const unused = (await handleCip30('getUnusedAddresses', [], ORIGIN)) as string[];
-    expect(Address.fromBytes(fromHex(unused[0]!)).toString()).toBe(nextPq);
+    if (!unused[0]) throw new Error('expected an unused address');
+    expect(Address.fromBytes(fromHex(unused[0])).toString()).toBe(nextPq);
 
     const change = (await handleCip30('getChangeAddress', [], ORIGIN)) as string;
     expect(Address.fromBytes(fromHex(change)).toString()).toBe(ownPq); // change shares the payment key at index 0
@@ -175,9 +178,11 @@ describe('handleCip30 on quantum-dingo (PQ keyring)', () => {
     const tx2 = dingoUnsignedTx('bb');
     const out = (await handleCip30('cip103.signTxs', [[{ cbor: tx1, partialSign: false }, { cbor: tx2, partialSign: false }]], ORIGIN)) as string[];
     expect(out).toHaveLength(2);
-    checkWitness(out[0]!, Tx.fromCbor(tx1).body.hash.toBuffer());
-    checkWitness(out[1]!, Tx.fromCbor(tx2).body.hash.toBuffer());
-    expect(out[0]).not.toBe(out[1]);
+    const [firstOut, secondOut] = out;
+    if (!firstOut || !secondOut) throw new Error('expected one witness set per tx');
+    checkWitness(firstOut, Tx.fromCbor(tx1).body.hash.toBuffer());
+    checkWitness(secondOut, Tx.fromCbor(tx2).body.hash.toBuffer());
+    expect(firstOut).not.toBe(secondOut);
   });
 
   it('cip103.signTxs requires the cip103 extension to be granted', async () => {
