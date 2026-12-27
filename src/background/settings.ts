@@ -11,6 +11,11 @@ export interface WalletSettings {
   /** Ogmios websocket URL (providerKind='ogmios'), e.g. ws://localhost:1337 for a local node. */
   ogmiosUrl?: string | undefined;
   /**
+   * Optional custom base URL for a Blockfrost-compatible node provider
+   * (providerKind='gerolamo' | 'gerolamino' | 'dolos' | 'dingo'); blank uses that node's default.
+   */
+  nodeApiUrl?: string | undefined;
+  /**
    * Optional Kupo base URL (providerKind='ogmios'), e.g. http://localhost:1442. When set, address/UTxO
    * reads use Kupo's index (fast discovery) and Ogmios is used only for params/submit/evaluate. Ogmios
    * by itself scans the full UTxO set per address query and is too slow for interactive discovery.
@@ -44,14 +49,17 @@ export interface WalletSettings {
 }
 
 export const SETTINGS_STORAGE_KEY = 'bob:settings';
-export const DEFAULT_SETTINGS: WalletSettings = { network: 'preview', providerKind: 'blockfrost', nftImages: true };
+export const DEFAULT_SETTINGS: WalletSettings = { network: 'preview', providerKind: 'gerolamo', nftImages: true };
 
 export class Settings {
   constructor(private readonly store: KeyValueStore = chromeLocalStore) {}
 
   async get(): Promise<WalletSettings> {
     const stored = await this.store.get<Partial<WalletSettings>>(SETTINGS_STORAGE_KEY);
-    return { ...DEFAULT_SETTINGS, ...stored };
+    const merged = { ...DEFAULT_SETTINGS, ...stored };
+    // Blockfrost's public API is retired from the UI — migrate stored legacy selections to Gerolamo.
+    if (merged.providerKind === 'blockfrost') merged.providerKind = 'gerolamo';
+    return merged;
   }
 
   async update(patch: Partial<WalletSettings>): Promise<WalletSettings> {

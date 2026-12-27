@@ -2,6 +2,7 @@
 // render as Solid text nodes only (CLAUDE.md §1.8) — never innerHTML.
 import { createSignal, onSettled } from 'solid-js';
 import { wallet } from '../shared/walletClient';
+import { PROVIDER_LABELS } from '../shared/nodeEndpoints';
 import type { Network } from '../background/provider/IChainProvider';
 
 /** lovelace → ADA string (trims trailing zeros). */
@@ -117,7 +118,12 @@ export function ProviderBadge() {
     void (async () => {
       try {
         const s = await wallet.getSettings();
-        if (active) setLabel(s.providerKind === 'ogmios' ? `ogmios ${s.ogmiosUrl ?? ''}`.trim() : s.providerKind);
+        if (active)
+          setLabel(
+            s.providerKind === 'ogmios'
+              ? `ogmios ${s.ogmiosUrl ?? ''}`.trim()
+              : (PROVIDER_LABELS[s.providerKind] ?? s.providerKind),
+          );
         await wallet.pingProvider();
         if (active) setState('online');
       } catch (e) {

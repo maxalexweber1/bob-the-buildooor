@@ -8,9 +8,10 @@ import type { WalletSettings } from '../shared/internal';
 import type { Network } from '../background/provider/IChainProvider';
 import type { HistoryBackend, ProviderKind } from '../background/provider/index';
 import { ensureHostPermission } from '../shared/providerPermissions';
+import { defaultNodeApiBaseUrl, isNodeProviderKind, PROVIDER_LABELS } from '../shared/nodeEndpoints';
 
 const NETWORKS: Network[] = ['preview', 'preprod', 'mainnet', 'quantum-dingo'];
-const PROVIDERS: ProviderKind[] = ['blockfrost', 'koios', 'ogmios'];
+const PROVIDERS: ProviderKind[] = ['gerolamo', 'gerolamino', 'dolos', 'dingo', 'koios', 'ogmios'];
 
 export function Settings() {
   const [s, setS] = createSignal<WalletSettings | null>(null);
@@ -33,6 +34,13 @@ export function Settings() {
   async function grantCustomHosts(): Promise<boolean> {
     const cur = s();
     if (!cur) return false;
+    if (isNodeProviderKind(cur.providerKind)) {
+      const nodeUrl = cur.nodeApiUrl?.trim() || defaultNodeApiBaseUrl(cur.providerKind, cur.network);
+      if (nodeUrl && !(await ensureHostPermission(nodeUrl))) {
+        setStatus('Permission for the node API host was denied — it cannot be used.');
+        return false;
+      }
+    }
     if ((cur.providerKind === 'koios' || cur.historyBackend === 'koios') && !(await ensureHostPermission(cur.koiosUrl))) {
       setStatus('Permission for the custom Koios host was denied — it cannot be used.');
       return false;
@@ -89,11 +97,29 @@ export function Settings() {
             <select
               class="input"
               value={cur().providerKind}
-              onChange={(e) => patch({ providerKind: e.currentTarget.value as ProviderKind })}
+              onChange={(e) => patch({ providerKind: e.currentTarget.value as ProviderKind, nodeApiUrl: undefined })}
             >
-              <For each={PROVIDERS}>{(p) => <option value={p}>{p}</option>}</For>
+              <For each={PROVIDERS}>{(p) => <option value={p}>{PROVIDER_LABELS[p]}</option>}</For>
             </select>
           </Label>
+
+          <Show when={isNodeProviderKind(cur().providerKind)}>
+            <Label text={`${PROVIDER_LABELS[cur().providerKind]} API URL (blank = default)`}>
+              <input
+                type="text"
+                class="input"
+                value={cur().nodeApiUrl ?? ''}
+                autocomplete="off"
+                placeholder={defaultNodeApiBaseUrl(cur().providerKind, cur().network) ?? ''}
+                onInput={(e) => patch({ nodeApiUrl: e.currentTarget.value })}
+              />
+            </Label>
+            <p class="hint" style={{ 'margin-top': 0 }}>
+              Gerolamo, Gerolamino, Dolos and Dingo share the same Blockfrost endpoints and API shape.
+              Leave blank for the default above (include /api/v0 where the node mounts it; Dolos serves
+              root paths).
+            </p>
+          </Show>
 
           <Show when={cur().providerKind === 'blockfrost' || cur().historyBackend === 'blockfrost'}>
             <Label text={`Blockfrost project id (${cur().network})`}>

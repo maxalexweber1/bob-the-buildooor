@@ -49,13 +49,18 @@ export default defineManifest({
   // CIP-30 injection needs no host_permissions; <all_urls> on the content script suffices.
   permissions: ['storage', 'unlimitedStorage', 'idle', 'alarms'],
 
-  // Chain-data providers are fetched from the service worker. Without an explicit host grant, MV3
-  // subjects those fetches to CORS — Blockfrost sends `Access-Control-Allow-Origin: *` so it works,
-  // but Koios does not reliably, so its requests get blocked. Grant the PUBLIC provider hosts here so
-  // they work out of the box. A self-hosted/custom Koios or Ogmios host is requested at RUNTIME from
-  // the Provider settings (chrome.permissions.request on Save), keeping the default install minimal
-  // (CLAUDE.md §7). These are read-only data endpoints — no key material is ever sent to them.
-  host_permissions: ['https://*.koios.rest/*', 'https://*.blockfrost.io/*'],
+  // Chain-data providers are fetched from the service worker. Without a host grant, MV3 subjects
+  // those fetches to CORS: public hosts get a static grant, while custom/self-hosted endpoints are
+  // requested at RUNTIME from Provider settings (chrome.permissions.request on Save). The local
+  // 127.0.0.1/localhost grants cover the default Gerolamo / Dolos / Dingo node APIs without a prompt.
+  // These are read-only data endpoints — no key material is ever sent to them.
+  host_permissions: [
+    'https://*.koios.rest/*',
+    'https://n2n.onchainapps.io/*',
+    'https://qdexplorer.onchainapps.io/*',
+    'http://127.0.0.1/*',
+    'http://localhost/*',
+  ],
   optional_host_permissions: ['https://*/*', 'http://*/*'],
 
   content_security_policy: {

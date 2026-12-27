@@ -17,6 +17,9 @@ export { KoiosProvider } from './koios';
 
 import type { UTxO } from '@harmoniclabs/buildooor';
 import type { IChainProvider, Network } from './IChainProvider';
+import type { ProviderKind } from '../../shared/nodeEndpoints';
+import { defaultNodeApiBaseUrl } from '../../shared/nodeEndpoints';
+export type { ProviderKind };
 import { BlockfrostProvider } from './blockfrost';
 import { OgmiosProvider } from './ogmios';
 import { OgmiosKupoProvider } from './ogmios-kupo';
@@ -33,8 +36,6 @@ export function collectUtxos(provider: IChainProvider, addresses: string[]): Pro
   return Promise.all(addresses.map((a) => provider.getUtxos(a))).then((rows) => rows.flat());
 }
 
-export type ProviderKind = 'blockfrost' | 'koios' | 'ogmios';
-
 /** Remote indexer that can back the "history/metadata" half of a composite (a local Ogmios+Kupo
  *  primary can't serve tx history, token names/images, ADA-Handle lookup or confirmation polling). */
 export type HistoryBackend = 'blockfrost' | 'koios';
@@ -42,8 +43,12 @@ export type HistoryBackend = 'blockfrost' | 'koios';
 export interface ProviderConfig {
   kind: ProviderKind;
   network: Network;
-  /** Blockfrost project id (kind='blockfrost'). */
+  /** Blockfrost project id (legacy kind='blockfrost'). */
   blockfrostProjectId?: string | undefined;
+  /** Optional custom base URL override for a Blockfrost-compatible node provider
+   * (kind='gerolamo' | 'gerolamino' | 'dolos' | 'dingo'); blank uses that node's default.
+   */
+  nodeApiUrl?: string | undefined;
   /** Optional Koios bearer token (kind='koios'). */
   koiosApiKey?: string | undefined;
   /** Optional custom/self-hosted Koios base URL (kind='koios'); falls back to env, then the public default. */
@@ -74,6 +79,17 @@ export function createProvider(config: ProviderConfig): IChainProvider {
         throw new Error(`no Blockfrost project id configured for ${config.network}`);
       }
       return new BlockfrostProvider(config.network, projectId, { timeoutMs: config.timeoutMs });
+    }
+    case 'gerolamo':
+    case 'gerolamino':
+    case 'dolos':
+    case 'dingo': {
+      const baseUrl = config.nodeApiUrl?.trim() || defaultNodeApiBaseUrl(config.kind, config.network);
+      return new BlockfrostProvider(config.network, config.blockfrostProjectId, {
+        baseUrl,
+        name: config.kind,
+        timeoutMs: config.timeoutMs,
+      });
     }
     case 'koios':
       return new KoiosProvider(config.network, {

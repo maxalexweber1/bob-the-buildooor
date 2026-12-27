@@ -9,7 +9,7 @@ A standalone Cardano **self-custody browser-extension wallet** (CIP-30), built o
 - **Transactions** via buildooor: ADA, native tokens, **Plutus** (spend/mint), Conway governance.
 - **Wallet UI:** balances & assets, decode-before-sign send, transaction history, UTxO list, in-popup
   provider switching with a live connection-status badge.
-- **Swappable chain providers** (Blockfrost / Koios / Ogmios) — public or self-hosted, no mandatory backend.
+- **Swappable chain providers** — Blockfrost-compatible nodes (Gerolamo / Gerolamino / Dolos / Dingo, same REST endpoints, no API key) plus Koios / Ogmios; public or self-hosted, no mandatory backend.
 - Pure-TS stack, no WASM → strict Manifest V3 CSP (`script-src 'self'`).
 
 ## ⚠️ Status — work in progress, unaudited, do not use on mainnet
