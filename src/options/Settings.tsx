@@ -115,9 +115,8 @@ export function Settings() {
               />
             </Label>
             <p class="hint" style={{ 'margin-top': 0 }}>
-              Gerolamo, Gerolamino, Dolos and Dingo share the same Blockfrost endpoints and API shape.
-              Leave blank for the default above (include /api/v0 where the node mounts it; Dolos serves
-              root paths).
+              Same Blockfrost endpoints and API shape on all four nodes. Blank uses the default URL above;
+              include <code class="mono">/api/v0</code> where the node mounts it — Dolos serves root paths.
             </p>
           </Show>
 

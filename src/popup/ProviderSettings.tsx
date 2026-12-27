@@ -113,11 +113,7 @@ export function ProviderSettings() {
                     onInput={(e) => patch({ nodeApiUrl: e.currentTarget.value })}
                   />
                 </Field>
-                <p class="note">
-                  Gerolamo, Gerolamino, Dolos and Dingo share the same Blockfrost endpoints and API shape.
-                  Leave blank for the default above (include /api/v0 where the node mounts it; Dolos serves
-                  root paths).
-                </p>
+                <p class="note">Same Blockfrost API on all four — blank uses the default URL above.</p>
               </Show>
 
               <Show when={cur().providerKind === 'blockfrost' || cur().historyBackend === 'blockfrost'}>

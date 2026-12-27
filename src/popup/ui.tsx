@@ -138,11 +138,11 @@ export function ProviderBadge() {
     };
   });
 
-  const text = () => (state() === 'checking' ? `${label()}…` : state() === 'online' ? `${label()} connected` : `${label()} offline`);
+  const text = () => (state() === 'checking' ? `${label()}…` : state() === 'online' ? `${label()} · connected` : `${label()} · offline`);
   return (
     <span class={`provider provider-${state()}`} title={reason() || text()}>
       <span class="provider-dot" />
-      <span class="provider-label">{state() === 'offline' && reason() ? `${label()}: ${reason()}` : text()}</span>
+      <span class="provider-label">{text()}</span>
     </span>
   );
 }
