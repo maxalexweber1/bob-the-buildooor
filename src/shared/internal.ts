@@ -5,7 +5,20 @@
 
 import type { WalletSettings } from '../background/settings';
 import type { WalletBalance } from '../core/balance';
-import type { Network, ChainTip, AssetMetadata, ProviderInfo } from '../background/provider/IChainProvider';
+import type {
+  Network,
+  ChainTip,
+  AssetMetadata,
+  ProviderInfo,
+  StakeAccountInfo,
+  PoolInfo,
+  DRepInfo,
+  DRepDelegator,
+  GovProposalSummary,
+  GovProposalDetail,
+  GovVote,
+} from '../background/provider/IChainProvider';
+import type { GovAction } from '../core/gov/tx';
 import type { TxSummary } from '../core/tx/summary';
 import type { HistoryEntry } from '../core/tx/history';
 import type { PendingApproval } from '../background/dapp/approvals';
@@ -14,6 +27,16 @@ import type { LedgerTxPayload, HwWitness } from '../core/hw/ledgerTx';
 
 export type { ChainTip, ProviderInfo, TxSummary, HistoryEntry, PendingApproval, AssetMetadata, ResolvedHandle };
 export type { LedgerTxPayload, HwWitness };
+export type {
+  StakeAccountInfo,
+  PoolInfo,
+  DRepInfo,
+  DRepDelegator,
+  GovProposalSummary,
+  GovProposalDetail,
+  GovVote,
+  GovAction,
+};
 
 /**
  * chrome.storage.session key of one pending dApp approval record. Shared (not private to
@@ -82,6 +105,33 @@ export interface BuiltTx {
   /** Present when this is a CIP-113 programmable-token transfer (experimental, T9.5). */
   cip113?: Cip113SendInfo;
 }
+
+/** Stake / delegation / DRep snapshot for the Stake tab. */
+export interface StakeOverview {
+  stakeAddress: string;
+  /** `/accounts/{stake}` — null when the stake key is not registered (or the node omits the route). */
+  account: StakeAccountInfo | null;
+  /** The wallet's own DRep identifier (CIP-129 `drep1…`, derived from its DRep key). */
+  drepId: string;
+  /** On-chain record for that DRep key — null when the wallet is not a registered DRep. */
+  drep: DRepInfo | null;
+  /** Protocol deposits (lovelace strings) so the UI can price register/delegate actions. */
+  keyDeposit: string;
+  drepDeposit: string;
+}
+
+/** DRep detail view: on-chain record + votes cast + delegators (each optional if the node omits it). */
+export interface DRepDetail {
+  info: DRepInfo | null;
+  votes: GovVote[];
+  delegators: DRepDelegator[];
+}
+
+/** Proposal detail view: decoded action + votes cast on it. */
+export interface ProposalDetail {
+  proposal: GovProposalDetail | null;
+  votes: GovVote[];
+}
 export interface SubmitResult {
   txHash: string;
 }
@@ -146,6 +196,13 @@ export type WalletCommand =
   | { type: 'getAssetMetadata'; unit: string }
   | { type: 'getAssetImage'; uri: string }
   | { type: 'resolveHandle'; handle: string }
+  | { type: 'getStakeOverview' }
+  | { type: 'getPools'; page?: number }
+  | { type: 'getDReps'; page?: number }
+  | { type: 'getDRepDetail'; drepId: string }
+  | { type: 'getProposals'; page?: number }
+  | { type: 'getProposalDetail'; id: string }
+  | { type: 'buildGovTx'; action: GovAction }
   | { type: 'hwListAccounts' }
   | { type: 'hwImportAccount'; kind: 'ledger' | 'trezor'; xpub: string; label: string }
   | { type: 'hwForgetAccount'; id: string }

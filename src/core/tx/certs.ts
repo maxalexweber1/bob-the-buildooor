@@ -14,11 +14,21 @@ export interface CertView {
 }
 
 export interface GovernanceView {
-  /** Voting procedures are present (DRep/SPO/CC votes). Not decoded in detail in this build. */
+  /** Voting procedures are present (DRep/SPO/CC votes). */
   hasVotes: boolean;
   /** Number of governance proposals (CIP-1694) the tx submits. */
   proposals: number;
+  /** Decoded votes (proposal ref + choice) for the approval UI — never blind-sign a vote. */
+  votes: GovVoteView[];
 }
+
+/** One decoded governance vote: `proposalRef` is `txHash#certIndex`. */
+export interface GovVoteView {
+  proposalRef: string;
+  vote: 'yes' | 'no' | 'abstain';
+}
+
+const VOTE_NAMES: Readonly<Record<number, 'yes' | 'no' | 'abstain'>> = { 0: 'no', 1: 'yes', 2: 'abstain' };
 
 /** lovelace (string|number|bigint) → a short "N ₳" string; falls back to raw on parse failure. */
 function ada(lovelace: unknown): string {
@@ -111,13 +121,33 @@ export function decodeCerts(certs: ReadonlyArray<{ toJson(): unknown }> | undefi
   return certs.map((c) => certView(c.toJson()));
 }
 
-/** Decode governance presence: voting procedures (flag) + proposal count. */
+function decodeVotes(votingProcedures: unknown): GovVoteView[] {
+  const procedures = (votingProcedures as { procedures?: unknown } | null | undefined)?.procedures;
+  if (!Array.isArray(procedures)) return [];
+  const out: GovVoteView[] = [];
+  for (const entry of procedures) {
+    const votes = (entry as { votes?: unknown }).votes;
+    if (!Array.isArray(votes)) continue;
+    for (const rawVote of votes) {
+      const v = rawVote as { govActionId?: { toString?: () => string }; vote?: { vote?: unknown } | unknown };
+      const choice = typeof v.vote === 'object' && v.vote !== null ? (v.vote as { vote?: unknown }).vote : v.vote;
+      const name = typeof choice === 'number' ? VOTE_NAMES[choice] : undefined;
+      if (!name) continue;
+      out.push({ proposalRef: v.govActionId?.toString?.() ?? '?', vote: name });
+    }
+  }
+  return out;
+}
+
+/** Decode governance: votes (with their choices) + proposal count. */
 export function decodeGovernance(
   votingProcedures: unknown,
   proposalProcedures: ArrayLike<unknown> | undefined,
 ): GovernanceView {
+  const votes = decodeVotes(votingProcedures);
   return {
-    hasVotes: votingProcedures !== undefined && votingProcedures !== null,
+    hasVotes: votes.length > 0 || (votingProcedures !== undefined && votingProcedures !== null),
     proposals: proposalProcedures?.length ?? 0,
+    votes,
   };
 }

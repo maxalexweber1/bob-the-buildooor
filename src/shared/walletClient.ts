@@ -19,6 +19,13 @@ import {
   type HwAccountView,
   type HwBuiltTx,
   type HwWitness,
+  type StakeOverview,
+  type PoolInfo,
+  type DRepInfo,
+  type DRepDetail,
+  type GovProposalSummary,
+  type ProposalDetail,
+  type GovAction,
 } from './internal';
 
 async function send<T>(command: WalletCommand): Promise<T> {
@@ -63,6 +70,15 @@ export const wallet = {
   getAssetMetadata: (unit: string) => send<AssetMetadata | null>({ type: 'getAssetMetadata', unit }),
   getAssetImage: (uri: string) => send<string | null>({ type: 'getAssetImage', uri }),
   resolveHandle: (handle: string) => send<ResolvedHandle>({ type: 'resolveHandle', handle }),
+  // ---- staking / delegation / CIP-1694 governance ----
+  getStakeOverview: () => send<StakeOverview>({ type: 'getStakeOverview' }),
+  getPools: (page?: number) => send<PoolInfo[]>({ type: 'getPools', ...(page !== undefined ? { page } : {}) }),
+  getDReps: (page?: number) => send<DRepInfo[]>({ type: 'getDReps', ...(page !== undefined ? { page } : {}) }),
+  getDRepDetail: (drepId: string) => send<DRepDetail>({ type: 'getDRepDetail', drepId }),
+  getProposals: (page?: number) =>
+    send<GovProposalSummary[]>({ type: 'getProposals', ...(page !== undefined ? { page } : {}) }),
+  getProposalDetail: (id: string) => send<ProposalDetail>({ type: 'getProposalDetail', id }),
+  buildGovTx: (action: GovAction) => send<BuiltTx>({ type: 'buildGovTx', action }),
   // ---- hardware wallets (T6.3) — device IO stays in the page, these commands only touch storage/chain ----
   hwListAccounts: () => send<HwAccountView[]>({ type: 'hwListAccounts' }),
   hwImportAccount: (kind: 'ledger' | 'trezor', xpub: string, label: string) =>

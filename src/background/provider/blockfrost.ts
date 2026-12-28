@@ -285,10 +285,16 @@ export class BlockfrostProvider implements IChainProvider {
       maxBlockExecutionUnits: { memory: Number(p.max_block_ex_mem), steps: Number(p.max_block_ex_steps) },
       protocolVersion: { major: p.protocol_major_ver, minor: p.protocol_minor_ver },
       // Conway governance params (absent on pre-Conway / older nodes → buildooor defaults).
-      ...(p.drep_deposit != null ? { drepDeposit: BigInt(p.drep_deposit) } : {}),
-      ...(p.gov_action_deposit != null ? { governanceActionDeposit: BigInt(p.gov_action_deposit) } : {}),
-      ...(p.gov_action_lifetime != null ? { governanceActionValidityPeriod: BigInt(p.gov_action_lifetime) } : {}),
-      ...(p.drep_activity != null ? { drepActivityPeriod: BigInt(p.drep_activity) } : {}),
+      ...(p.drep_deposit !== null && p.drep_deposit !== undefined ? { drepDeposit: BigInt(p.drep_deposit) } : {}),
+      ...(p.gov_action_deposit !== null && p.gov_action_deposit !== undefined
+        ? { governanceActionDeposit: BigInt(p.gov_action_deposit) }
+        : {}),
+      ...(p.gov_action_lifetime !== null && p.gov_action_lifetime !== undefined
+        ? { governanceActionValidityPeriod: BigInt(p.gov_action_lifetime) }
+        : {}),
+      ...(p.drep_activity !== null && p.drep_activity !== undefined
+        ? { drepActivityPeriod: BigInt(p.drep_activity) }
+        : {}),
       // Real Plutus cost models — required for a correct scriptDataHash.
       ...(p.cost_models_raw
         ? { costModels: costModelsFromArrays({ v1: p.cost_models_raw.PlutusV1, v2: p.cost_models_raw.PlutusV2, v3: p.cost_models_raw.PlutusV3 }) }

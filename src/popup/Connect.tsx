@@ -399,14 +399,21 @@ function CertRows(props: { certs: TxSummary['certificates'] }) {
   );
 }
 
-/** Governance presence: voting procedures (flag) + proposal count (CIP-1694). */
+/** Governance presence: decoded vote choices + proposal count (CIP-1694). */
 function GovernanceRows(props: { governance: TxSummary['governance'] }) {
   const g = () => props.governance;
   return (
     <Show when={g().hasVotes || g().proposals > 0}>
       <div style={{ 'margin-top': '6px' }}>
         <div class="section-label">Governance</div>
-        {g().hasVotes && <div class="note">Casts governance vote(s)</div>}
+        {g().hasVotes && g().votes.length === 0 && <div class="note">Casts governance vote(s)</div>}
+        <For each={g().votes}>
+          {(v) => (
+            <div class="note">
+              Vote <b>{v.vote}</b> on {v.proposalRef}
+            </div>
+          )}
+        </For>
         {g().proposals > 0 && <div class="note">Submits {g().proposals} governance proposal(s)</div>}
       </div>
     </Show>
