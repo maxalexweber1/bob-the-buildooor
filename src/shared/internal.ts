@@ -5,14 +5,14 @@
 
 import type { WalletSettings } from '../background/settings';
 import type { WalletBalance } from '../core/balance';
-import type { Network, ChainTip, AssetMetadata } from '../background/provider/IChainProvider';
+import type { Network, ChainTip, AssetMetadata, ProviderInfo } from '../background/provider/IChainProvider';
 import type { TxSummary } from '../core/tx/summary';
 import type { HistoryEntry } from '../core/tx/history';
 import type { PendingApproval } from '../background/dapp/approvals';
 import type { ResolvedHandle } from '../core/handle';
 import type { LedgerTxPayload, HwWitness } from '../core/hw/ledgerTx';
 
-export type { ChainTip, TxSummary, HistoryEntry, PendingApproval, AssetMetadata, ResolvedHandle };
+export type { ChainTip, ProviderInfo, TxSummary, HistoryEntry, PendingApproval, AssetMetadata, ResolvedHandle };
 export type { LedgerTxPayload, HwWitness };
 
 /**

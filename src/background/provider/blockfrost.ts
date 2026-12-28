@@ -2,7 +2,7 @@
 // node-oriented and would bloat the SW). Field mappings mirror ODATANO's blockfrost-backend.ts.
 import { forceTxOutRef, type CanResolveToUTxO, type GenesisInfos, type ProtocolParameters, type UTxO } from '@harmoniclabs/buildooor';
 import { fromHex, toArrayBuffer } from '../../core/crypto/encoding';
-import { type AddressTxRef, type AssetMetadata, type ChainTip, type IChainProvider, type Network, type TxIODetail } from './IChainProvider';
+import { type AddressTxRef, type AssetMetadata, type ChainTip, type IChainProvider, type Network, type ProviderInfo, type TxIODetail } from './IChainProvider';
 import { BLOCKFROST_BASE_URL, DEFAULT_TIMEOUT_MS, fetchJson, genesisInfosFor } from './network';
 import { costModelsFromArrays, mergeProtocolParameters, toUtxo, pickString, pickNumber, joinImageUri, type AmountUnit } from './mappers';
 
@@ -86,6 +86,24 @@ export class BlockfrostProvider implements IChainProvider {
 
   private get<T>(path: string, allow404 = false): Promise<T | null> {
     return fetchJson<T>(`${this.base}${path}`, { headers: this.headers, timeoutMs: this.timeoutMs, allow404 });
+  }
+
+  private tryGet<T>(path: string): Promise<T | null> {
+    return this.get<T>(path, true).catch(() => null);
+  }
+
+  /** Optional endpoints (/health, /): try the configured base first, then the origin (Dingo serves /health and / unprefixed). */
+  private async fetchOptional<T>(path: string): Promise<T | null> {
+    const direct = await this.tryGet<T>(path);
+    if (direct !== null) return direct;
+    let origin: string;
+    try {
+      origin = new URL(this.base).origin;
+    } catch {
+      return null;
+    }
+    if (`${origin}${path}` === `${this.base}${path}`) return null;
+    return fetchJson<T>(`${origin}${path}`, { headers: {}, timeoutMs: this.timeoutMs, allow404: true }).catch(() => null);
   }
 
   getGenesisInfos(): Promise<GenesisInfos> {
@@ -205,6 +223,71 @@ export class BlockfrostProvider implements IChainProvider {
     return { slot: b.slot, hash: b.hash, height: b.height };
   }
 
+  /** Live connection panel data: tip + optional /health, capability root and Gerolamo index status. */
+  async getProviderInfo(): Promise<ProviderInfo> {
+    const t0 = Date.now();
+    const [latest, healthDoc, rootDoc, statusDoc] = await Promise.all([
+      this.get<{ slot?: unknown; hash?: unknown; height?: unknown; epoch?: unknown }>('/blocks/latest'),
+      this.fetchOptional<{ is_healthy?: unknown }>('/health'),
+      this.fetchOptional<unknown>('/'),
+      this.tryGet<Record<string, unknown>>('/gerolamo/status'),
+    ]);
+    if (!latest || typeof latest.slot !== 'number' || typeof latest.height !== 'number') {
+      throw new Error('blockfrost: missing latest block');
+    }
+    const tip: ChainTip = {
+      slot: latest.slot,
+      height: latest.height,
+      hash: typeof latest.hash === 'string' ? latest.hash : '',
+    };
+    const health = isRecord(healthDoc) && typeof healthDoc.is_healthy === 'boolean' ? healthDoc.is_healthy : null;
+    const root = isRecord(rootDoc) ? rootDoc : undefined;
+    const rawVersion = root?.version;
+    const serverVersion =
+      typeof rawVersion === 'string' || typeof rawVersion === 'number' ? String(rawVersion) : undefined;
+    const profile = typeof root?.profile === 'string' ? root.profile : undefined;
+    const nodeNetwork = typeof root?.network === 'string' ? root.network : undefined;
+    let features: Record<string, boolean> | undefined;
+    if (isRecord(root?.features)) {
+      const f: Record<string, boolean> = {};
+      for (const [k, v] of Object.entries(root.features)) if (typeof v === 'boolean') f[k] = v;
+      if (Object.keys(f).length > 0) features = f;
+    }
+    const ep = isRecord(root?.endpoints) ? root.endpoints : undefined;
+    const endpointsServed = typeof ep?.served === 'number' ? ep.served : undefined;
+    const endpointsMasked = typeof ep?.masked === 'number' ? ep.masked : undefined;
+    const st = isRecord(statusDoc) ? statusDoc : undefined;
+    const idx = isRecord(st?.index) ? st.index : undefined;
+    const cov = isRecord(st?.coverage) ? st.coverage : undefined;
+    const utxoCount = typeof st?.utxo_count === 'number' ? st.utxo_count : undefined;
+    const indexedTxs = typeof idx?.mb_tx === 'number' ? idx.mb_tx : undefined;
+    const indexLagSlots = typeof idx?.lag_slots === 'number' ? idx.lag_slots : undefined;
+    const historyNote = typeof cov?.note === 'string' ? cov.note : undefined;
+    const epoch =
+      typeof latest.epoch === 'number' ? latest.epoch : typeof root?.epoch === 'number' ? root.epoch : undefined;
+
+    const info: ProviderInfo = {
+      provider: this.name,
+      network: this.network,
+      endpoint: this.base,
+      tip,
+      latencyMs: Date.now() - t0,
+      health,
+    };
+    if (epoch !== undefined) info.epoch = epoch;
+    if (serverVersion !== undefined) info.serverVersion = serverVersion;
+    if (profile !== undefined) info.profile = profile;
+    if (nodeNetwork !== undefined) info.nodeNetwork = nodeNetwork;
+    if (features !== undefined) info.features = features;
+    if (endpointsServed !== undefined) info.endpointsServed = endpointsServed;
+    if (endpointsMasked !== undefined) info.endpointsMasked = endpointsMasked;
+    if (utxoCount !== undefined) info.utxoCount = utxoCount;
+    if (indexedTxs !== undefined) info.indexedTxs = indexedTxs;
+    if (indexLagSlots !== undefined) info.indexLagSlots = indexLagSlots;
+    if (historyNote !== undefined) info.historyNote = historyNote;
+    return info;
+  }
+
   /** Confirmed once /txs/{hash} exists (404 = not yet on-chain). */
   async isConfirmed(txHash: string): Promise<boolean> {
     return (await this.get<{ hash: string }>(`/txs/${txHash}`, true)) !== null;
@@ -278,4 +361,8 @@ export class BlockfrostProvider implements IChainProvider {
 
   // NOTE: no `evaluateTx` — Blockfrost-REST has no authoritative ledger-state eval. Callers detect
   // this by absence (`if (provider.evaluateTx)`); use Ogmios for Plutus ex-units (M5).
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
 }

@@ -7,7 +7,7 @@ import {
   type WalletStatus,
   type WalletOverview,
   type WalletSettings,
-  type ChainTip,
+  type ProviderInfo,
   type BuiltTx,
   type SubmitResult,
   type PendingApproval,
@@ -43,7 +43,7 @@ export const wallet = {
   getSettings: () => send<WalletSettings>({ type: 'getSettings' }),
   updateSettings: (patch: Partial<WalletSettings>) =>
     send<WalletSettings>({ type: 'updateSettings', patch }),
-  pingProvider: () => send<ChainTip>({ type: 'pingProvider' }),
+  pingProvider: () => send<ProviderInfo>({ type: 'pingProvider' }),
   buildSend: (toAddress: string, lovelace: string, memo?: string) =>
     send<BuiltTx>({ type: 'buildSend', toAddress, lovelace, ...(memo !== undefined ? { memo } : {}) }),
   // CIP-113 programmable-token transfer (T9.5, experimental — needs cip113Params.transfer config).

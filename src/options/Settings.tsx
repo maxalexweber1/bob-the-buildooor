@@ -1,22 +1,29 @@
-// Settings page (T2.3): choose network + chain provider and enter its endpoint/credentials.
-// Privileged options context. Credentials are user-scoped (Blockfrost key / Koios token / Ogmios URL),
-// stored via the background in chrome.storage.local — NOT wallet key material. Rendered as text nodes.
+// Settings page (T2.3): choose network + chain provider and enter its endpoint. Privileged options
+// context. Blockfrost-compatible node endpoints only (Gerolamo / Gerolamino / Dolos / Dingo);
+// all endpoints are keyless and stored in chrome.storage.local — NOT wallet key material.
 import { createSignal, For, onSettled, Show } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 import { wallet } from '../shared/walletClient';
 import type { WalletSettings } from '../shared/internal';
 import type { Network } from '../background/provider/IChainProvider';
-import type { HistoryBackend, ProviderKind } from '../background/provider/index';
 import { ensureHostPermission } from '../shared/providerPermissions';
-import { defaultNodeApiBaseUrl, isNodeProviderKind, PROVIDER_LABELS } from '../shared/nodeEndpoints';
+import {
+  defaultNodeApiBaseUrl,
+  isNodeProviderKind,
+  NODE_PROVIDER_KINDS,
+  PROVIDER_LABELS,
+  type NodeProviderKind,
+} from '../shared/nodeEndpoints';
+import { ProviderBadge } from '../popup/ui';
 
 const NETWORKS: Network[] = ['preview', 'preprod', 'mainnet', 'quantum-dingo'];
-const PROVIDERS: ProviderKind[] = ['gerolamo', 'gerolamino', 'dolos', 'dingo', 'koios', 'ogmios'];
+const PROVIDERS = NODE_PROVIDER_KINDS;
 
 export function Settings() {
   const [s, setS] = createSignal<WalletSettings | null>(null);
   const [status, setStatus] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
+  const [badgeRefresh, setBadgeRefresh] = createSignal(0);
 
   onSettled(() => {
     void wallet
@@ -27,10 +34,9 @@ export function Settings() {
 
   const patch = (p: Partial<WalletSettings>) => setS((cur) => (cur ? { ...cur, ...p } : cur));
 
-  // Custom provider hosts (self-hosted Koios / Kupo) need a runtime host permission before the SW
-  // can fetch them. Request FIRST, while the click's user gesture is still active, and surface a
-  // denial as a visible error instead of a silent save-then-fail (shared helper; same behavior as
-  // the popup's ProviderSettings so both settings surfaces act identically).
+  // Custom node API hosts need a runtime host permission before the SW can fetch them. Request
+  // FIRST while the click's user gesture is still active; surface a denial visibly (same behavior
+  // as the popup's ProviderSettings).
   async function grantCustomHosts(): Promise<boolean> {
     const cur = s();
     if (!cur) return false;
@@ -41,14 +47,6 @@ export function Settings() {
         return false;
       }
     }
-    if ((cur.providerKind === 'koios' || cur.historyBackend === 'koios') && !(await ensureHostPermission(cur.koiosUrl))) {
-      setStatus('Permission for the custom Koios host was denied — it cannot be used.');
-      return false;
-    }
-    if (cur.providerKind === 'ogmios' && !(await ensureHostPermission(cur.kupoUrl))) {
-      setStatus('Permission for the Kupo host was denied — it cannot be used.');
-      return false;
-    }
     return true;
   }
 
@@ -58,6 +56,7 @@ export function Settings() {
     setStatus(null);
     try {
       await wallet.updateSettings(s() as WalletSettings);
+      setBadgeRefresh((n) => n + 1);
       setStatus('Saved.');
     } catch (e) {
       setStatus(e instanceof Error ? e.message : 'Save failed');
@@ -72,8 +71,11 @@ export function Settings() {
     setStatus('Testing…');
     try {
       await wallet.updateSettings(s() as WalletSettings); // test the config as edited
-      const tip = await wallet.pingProvider();
-      setStatus(`Connected ✓ tip slot ${tip.slot}, block ${tip.height}`);
+      setBadgeRefresh((n) => n + 1);
+      const info = await wallet.pingProvider();
+      setStatus(
+        `Connected ✓ block ${info.tip.height.toLocaleString()} · slot ${info.tip.slot.toLocaleString()}`,
+      );
     } catch (e) {
       setStatus(`Connection failed: ${e instanceof Error ? e.message : 'error'}`);
     } finally {
@@ -87,6 +89,10 @@ export function Settings() {
         <section class="options-card">
           <h2 class="h2" style={{ 'margin-top': 0 }}>Settings</h2>
 
+          <div class="mb12">
+            <ProviderBadge refresh={badgeRefresh()} />
+          </div>
+
           <Label text="Network">
             <select class="input" value={cur().network} onChange={(e) => patch({ network: e.currentTarget.value as Network })}>
               <For each={NETWORKS}>{(n) => <option value={n}>{n}</option>}</For>
@@ -97,9 +103,14 @@ export function Settings() {
             <select
               class="input"
               value={cur().providerKind}
-              onChange={(e) => patch({ providerKind: e.currentTarget.value as ProviderKind, nodeApiUrl: undefined })}
+              onChange={(e) =>
+                patch({ providerKind: e.currentTarget.value as NodeProviderKind, nodeApiUrl: undefined })
+              }
             >
               <For each={PROVIDERS}>{(p) => <option value={p}>{PROVIDER_LABELS[p]}</option>}</For>
+              <Show when={!isNodeProviderKind(cur().providerKind)}>
+                <option value={cur().providerKind}>{PROVIDER_LABELS[cur().providerKind] ?? cur().providerKind} (legacy)</option>
+              </Show>
             </select>
           </Label>
 
@@ -120,88 +131,9 @@ export function Settings() {
             </p>
           </Show>
 
-          <Show when={cur().providerKind === 'blockfrost' || cur().historyBackend === 'blockfrost'}>
-            <Label text={`Blockfrost project id (${cur().network})`}>
-              <input
-                type="password"
-                class="input"
-                value={cur().blockfrostProjectIds?.[cur().network] ?? ''}
-                autocomplete="off"
-                placeholder={`${cur().network}…`}
-                onInput={(e) =>
-                  patch({
-                    blockfrostProjectIds: { ...cur().blockfrostProjectIds, [cur().network]: e.currentTarget.value },
-                  })
-                }
-              />
-            </Label>
-          </Show>
-
-          <Show when={cur().providerKind === 'koios'}>
-            <Label text="Koios URL (optional — self-hosted; blank = public)">
-              <input
-                type="text"
-                class="input"
-                value={cur().koiosUrl ?? ''}
-                autocomplete="off"
-                placeholder="https://preview.koios.rest/api/v1"
-                onInput={(e) => patch({ koiosUrl: e.currentTarget.value })}
-              />
-            </Label>
-            <Label text="Koios bearer token (optional)">
-              <input
-                type="password"
-                class="input"
-                value={cur().koiosApiKey ?? ''}
-                autocomplete="off"
-                onInput={(e) => patch({ koiosApiKey: e.currentTarget.value })}
-              />
-            </Label>
-          </Show>
-
-          <Show when={cur().providerKind === 'ogmios'}>
-            <Label text="Ogmios URL (local node)">
-              <input
-                type="text"
-                class="input"
-                value={cur().ogmiosUrl ?? ''}
-                autocomplete="off"
-                placeholder="ws://localhost:1337"
-                onInput={(e) => patch({ ogmiosUrl: e.currentTarget.value })}
-              />
-            </Label>
-            <Label text="Kupo URL (recommended for Ogmios)">
-              <input
-                type="text"
-                class="input"
-                value={cur().kupoUrl ?? ''}
-                autocomplete="off"
-                placeholder="http://localhost:1442"
-                onInput={(e) => patch({ kupoUrl: e.currentTarget.value })}
-              />
-            </Label>
+          <Show when={!isNodeProviderKind(cur().providerKind)}>
             <p class="hint" style={{ 'margin-top': 0 }}>
-              Ogmios has no address index, so balance/discovery is very slow without Kupo. Run Kupo
-              alongside your node and set its URL here — address lookups then resolve instantly. Leave
-              blank to use Ogmios alone (slow).
-            </p>
-            <Label text="History & token metadata (dual mode)">
-              <select
-                class="input"
-                value={cur().historyBackend ?? ''}
-                onChange={(e) =>
-                  patch({ historyBackend: (e.currentTarget.value || undefined) as HistoryBackend | undefined })
-                }
-              >
-                <option value="">None (local only)</option>
-                <option value="blockfrost">Blockfrost</option>
-                <option value="koios">Koios</option>
-              </select>
-            </Label>
-            <p class="hint" style={{ 'margin-top': 0 }}>
-              Ogmios + Kupo can&apos;t serve transaction history, token names/images or ADA-Handle
-              lookup. Pick a remote indexer to supply those while your local node stays in charge of
-              balances, signing and submission. Leave as “None” to stay fully local.
+              Legacy provider — pick a Blockfrost-compatible node above (Gerolamo, Gerolamino, Dolos or Dingo).
             </p>
           </Show>
 

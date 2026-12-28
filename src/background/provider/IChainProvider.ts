@@ -23,6 +23,30 @@ export interface ChainTip {
   height: number;
 }
 
+/** Live connection metadata returned by `pingProvider` — where the wallet is connected and what the node serves. */
+export interface ProviderInfo {
+  /** provider kind/name, e.g. 'gerolamo' */
+  provider: string;
+  network: Network;
+  /** effective base URL the wallet is talking to ('' for legacy providers that don't expose one) */
+  endpoint: string;
+  tip: ChainTip;
+  epoch?: number | undefined;
+  latencyMs: number;
+  /** /health result when the node exposes it; null when unavailable */
+  health: boolean | null;
+  serverVersion?: string | undefined;
+  profile?: string | undefined;
+  nodeNetwork?: string | undefined;
+  features?: Record<string, boolean> | undefined;
+  endpointsServed?: number | undefined;
+  endpointsMasked?: number | undefined;
+  utxoCount?: number | undefined;
+  indexedTxs?: number | undefined;
+  indexLagSlots?: number | undefined;
+  historyNote?: string | undefined;
+}
+
 /** A reference to a transaction touching an address (history listing), newest first. */
 export interface AddressTxRef {
   txHash: string;
@@ -95,6 +119,8 @@ export interface IChainProvider {
   /** Authoritative Plutus ex-units (Ogmios). Absent on Blockfrost-REST / gerolamo for now. */
   evaluateTx?(txCbor: string): Promise<ScriptEvalResult[]>;
   getTip?(): Promise<ChainTip>;
+  /** Richer connection/status metadata for the active endpoint (health, tip, capability/index info). */
+  getProviderInfo?(): Promise<ProviderInfo>;
   /** Has this tx hash been included on-chain? Drives post-submit confirmation polling (needs history). */
   isConfirmed?(txHash: string): Promise<boolean>;
   /**

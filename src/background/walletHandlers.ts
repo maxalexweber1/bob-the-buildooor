@@ -615,10 +615,21 @@ export async function handleWalletCommand(command: WalletCommand): Promise<unkno
     }
 
     case 'pingProvider': {
-      // Connectivity check for the Settings UI: hit the chain tip with the current provider config.
+      // Connectivity check + connection metadata for the Settings/Dashboard status card: where the
+      // wallet is connected and what the node reports (tip, health, capability/index details).
       const provider = await getProvider();
       if (!provider.getTip) throw new Error(`${provider.name} cannot report a tip`);
-      return provider.getTip();
+      if (provider.getProviderInfo) return provider.getProviderInfo();
+      const t0 = Date.now();
+      const tip = await provider.getTip();
+      return {
+        provider: provider.name,
+        network: provider.network,
+        endpoint: '',
+        tip,
+        latencyMs: Date.now() - t0,
+        health: null,
+      };
     }
 
     case 'buildSend':
