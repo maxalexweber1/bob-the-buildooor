@@ -16,12 +16,16 @@ export const BLOCKFROST_BASE_URL: Record<Network, string> = {
   mainnet: 'https://cardano-mainnet.blockfrost.io/api/v0',
   preview: 'https://cardano-preview.blockfrost.io/api/v0',
   preprod: 'https://cardano-preprod.blockfrost.io/api/v0',
+  // Quantum Dingo PQ devnet: the Gerolamo MiniBF (Blockfrost-shaped) via the explorer's edge proxy. No API key.
+  'quantum-dingo': 'https://qdexplorer.onchainapps.io/api/v0',
 };
 
 export const KOIOS_BASE_URL: Record<Network, string> = {
   mainnet: 'https://api.koios.rest/api/v1',
   preview: 'https://preview.koios.rest/api/v1',
   preprod: 'https://preprod.koios.rest/api/v1',
+  // No Koios indexer on the devnet — use the blockfrost provider (MiniBF).
+  'quantum-dingo': '',
 };
 
 /** Slot↔POSIX geometry the tx builder uses for validity windows. buildooor ships the constants. */
@@ -33,8 +37,19 @@ export function genesisInfosFor(network: Network): GenesisInfos {
       return defaultPreprodGenesisInfos;
     case 'preview':
       return defaultPreviewGenesisInfos;
+    case 'quantum-dingo':
+      return defaultQuantumDingoGenesisInfos;
   }
 }
+
+/** Quantum Dingo devnet (magic 165): systemStart 2026-12-18T08:56:32Z, 1 s slots, Dijkstra from epoch 0. */
+export const defaultQuantumDingoGenesisInfos: GenesisInfos = Object.freeze({
+  systemStartPOSIX: 1_797_584_192_000,
+  systemStartPosixMs: 1_797_584_192_000,
+  slotLengthInMilliseconds: 1000,
+  slotLengthMs: 1000,
+  startSlotNo: 0,
+} as GenesisInfos);
 
 export interface FetchOpts {
   timeoutMs?: number;

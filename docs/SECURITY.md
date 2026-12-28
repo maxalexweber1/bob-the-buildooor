@@ -58,10 +58,11 @@ record. The binding invariants live in [CLAUDE.md §1](../CLAUDE.md).
   stack means **no `wasm-unsafe-eval`**. `frame-ancestors 'none'` hardens against clickjacking.
 - Untrusted strings (addresses, token names, metadata, dApp origin) render as React **text nodes**
   only — never `dangerouslySetInnerHTML`.
-- **Scoped network access:** `host_permissions` cover only the public providers (`*.koios.rest`,
-  `*.blockfrost.io`) — read-only data endpoints, no key material sent. A self-hosted provider host is
-  granted **at runtime** (Provider settings, on Save) via `optional_host_permissions`, so the default
-  install stays minimal. No host grant for dApp pages (the CIP-30 relay needs none).
+- **Scoped network access:** `host_permissions` cover the default provider hosts (`*.koios.rest`,
+  `n2n.onchainapps.io`, `qdexplorer.onchainapps.io`, loopback `127.0.0.1`/`localhost` for local
+  Gerolamo/Dolos/Dingo nodes) — read-only data endpoints, no key material sent. A self-hosted provider
+  host is granted **at runtime** (Provider settings, on Save) via `optional_host_permissions`, so the
+  default install stays minimal. No host grant for dApp pages (the CIP-30 relay needs none).
 - All randomness is CSPRNG (`crypto.getRandomValues` / `@noble` via `@scure/bip39`) — no `Math.random`.
 - Dependencies are **exact-pinned**, lockfile committed, 0 production vulnerabilities. Install scripts
   are **blocked by default** (`.npmrc ignore-scripts=true` + `@lavamoat/allow-scripts`); only the

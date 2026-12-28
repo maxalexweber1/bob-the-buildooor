@@ -58,17 +58,29 @@ interface BfAsset {
 
 
 export class BlockfrostProvider implements IChainProvider {
-  readonly name = 'blockfrost';
+  readonly name: string;
   readonly network: Network;
   private readonly base: string;
   private readonly headers: Record<string, string>;
   private readonly timeoutMs: number;
 
-  constructor(network: Network, projectId: string, opts: { timeoutMs?: number | undefined } = {}) {
-    if (!projectId) throw new Error('blockfrost: projectId is required');
+  /**
+   * @param network target network (selects genesis metadata + legacy default base)
+   * @param projectId legacy Blockfrost project id (required without `baseUrl`, except quantum-dingo)
+   * @param opts `baseUrl` = Blockfrost-compatible node base URL (Gerolamo/Dolos/Dingo/etc); `name` = provider label
+   */
+  constructor(
+    network: Network,
+    projectId?: string | undefined,
+    opts: { timeoutMs?: number | undefined; baseUrl?: string | undefined; name?: string | undefined } = {},
+  ) {
+    const customBase = opts.baseUrl?.trim().replace(/\/+$/, '') || undefined;
+    // Self-hosted node endpoints need no key; legacy public Blockfrost does, except the keyless devnet.
+    if (!projectId && !customBase && network !== 'quantum-dingo') throw new Error('blockfrost: projectId is required');
     this.network = network;
-    this.base = BLOCKFROST_BASE_URL[network];
-    this.headers = { project_id: projectId };
+    this.name = opts.name ?? 'blockfrost';
+    this.base = customBase ?? BLOCKFROST_BASE_URL[network];
+    this.headers = projectId ? { project_id: projectId } : {};
     this.timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   }
 

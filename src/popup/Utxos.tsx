@@ -1,97 +1,95 @@
 // UTxO list (read-only): every unspent output the wallet controls across its HD addresses. Useful for
 // debugging coin selection / collateral. All chain strings render as text nodes (CLAUDE.md §1.8).
-import { useEffect } from 'react';
-import { useWalletData } from './store';
-import { formatAda, explorerTxUrl, shortId, TokenAvatar, card } from './ui';
+import { createEffect, For, Show } from 'solid-js';
+import { loadUtxos, network, utxos } from './store';
+import { formatAda, explorerTxUrl, shortId, TokenAvatar } from './ui';
 
 export function Utxos() {
-  // Stale-while-revalidate (store.ts): last loaded UTxOs render instantly; refresh runs quietly.
-  const { network, utxos: slice, loadUtxos: load } = useWalletData();
-  const utxos = slice.data;
-  const loading = slice.refreshing;
-  const error = slice.error;
+  const slice = utxos;
+  const data = () => slice().data;
+  const list = () => data() ?? [];
+  const loading = () => slice().refreshing;
+  const error = () => slice().error;
 
   // Self-healing load: first mount + whenever the slice is invalidated. `!error` stops retry loops.
-  useEffect(() => {
-    if (!utxos && !loading && !error) void load();
-  }, [utxos, loading, error, load]);
-
-  if (loading && !utxos) return <p style={hint}>Loading UTxOs…</p>;
-  if (error && !utxos) {
-    return (
-      <div>
-        <p style={{ ...hint, color: '#c05621' }}>{error}</p>
-        <button type="button" style={refresh} onClick={() => void load()}>
-          Retry
-        </button>
-      </div>
-    );
-  }
-  if (!utxos || utxos.length === 0) return <p style={hint}>No UTxOs.</p>;
-
-  const totalLovelace = utxos.reduce((acc, u) => acc + BigInt(u.value.lovelace), 0n).toString();
+  createEffect(
+    () => ({ data: slice().data, refreshing: slice().refreshing, error: slice().error }),
+    (s) => {
+      if (!s.data && !s.refreshing && !s.error) void loadUtxos();
+    },
+  );
 
   return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}>
-        <span style={{ fontSize: 13, color: '#4a5568' }}>
-          {utxos.length} UTxO{utxos.length === 1 ? '' : 's'}
-        </span>
-        <span style={{ fontSize: 13, fontWeight: 700 }}>{formatAda(totalLovelace)} ₳</span>
-      </div>
-
-      {utxos.map((u) => (
-        <div key={`${u.txHash}#${u.outputIndex}`} style={card}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <a
-              href={explorerTxUrl(network, u.txHash)}
-              target="_blank"
-              rel="noreferrer"
-              title={`${u.txHash}#${u.outputIndex}`}
-              style={{ fontSize: 12, color: '#2b6cb0', textDecoration: 'none', fontFamily: 'monospace' }}
-            >
-              {shortId(u.txHash, 8)}#{u.outputIndex} ↗
-            </a>
-            <span style={{ fontWeight: 700 }}>{formatAda(u.value.lovelace)} ₳</span>
+    <Show when={!loading() || data()} fallback={<p class="hint">Loading UTxOs…</p>}>
+      <Show
+        when={data() || !error()}
+        fallback={
+          <div>
+            <p class="warn">{error()}</p>
+            <button type="button" class="btn btn-muted btn-block" onClick={() => void loadUtxos()}>
+              Retry
+            </button>
           </div>
-
-          {u.value.assets.length > 0 && (
-            <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {u.value.assets.map((a) => {
-                const name = a.assetNameUtf8 ?? `${a.assetNameHex.slice(0, 12)}…`;
-                return (
-                  <div key={a.unit} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
-                    <TokenAvatar policyId={a.policyId} label={name} size={18} />
-                    <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
-                    <span style={{ color: '#4a5568' }}>{a.quantity}</span>
-                  </div>
-                );
-              })}
+        }
+      >
+        <Show when={list().length > 0} fallback={<p class="hint">No UTxOs.</p>}>
+          <div>
+            <div class="row-between top mb8">
+              <span class="hint" style={{ margin: 0 }}>
+                {list().length} UTxO{list().length === 1 ? '' : 's'}
+              </span>
+              <span class="price-mono">
+                {formatAda(list().reduce((acc, u) => acc + BigInt(u.value.lovelace), 0n).toString())} ₳
+              </span>
             </div>
-          )}
 
-          <div style={{ marginTop: 6, fontSize: 11, color: '#a0aec0' }} title={u.address}>
-            at {shortId(u.address, 12)}
+            <For each={list()}>
+              {(u) => (
+                <div class="card">
+                  <div class="row-between">
+                    <a
+                      class="link mono"
+                      style={{ 'font-size': '12px' }}
+                      href={explorerTxUrl(network(), u.txHash)}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={`${u.txHash}#${u.outputIndex}`}
+                    >
+                      {shortId(u.txHash, 8)}#{u.outputIndex} ↗
+                    </a>
+                    <span class="price-mono">{formatAda(u.value.lovelace)} ₳</span>
+                  </div>
+
+                  <Show when={u.value.assets.length > 0}>
+                    <div class="col mt8">
+                      <For each={u.value.assets}>
+                        {(a) => {
+                          const name = a.assetNameUtf8 ?? `${a.assetNameHex.slice(0, 12)}…`;
+                          return (
+                            <div class="row" style={{ gap: '6px', 'font-size': '12px' }}>
+                              <TokenAvatar policyId={a.policyId} label={name} size={18} />
+                              <span class="asset-name ellipsis">{name}</span>
+                              <span class="muted">{a.quantity}</span>
+                            </div>
+                          );
+                        }}
+                      </For>
+                    </div>
+                  </Show>
+
+                  <div class="note mt6" title={u.address}>
+                    at {shortId(u.address, 12)}
+                  </div>
+                </div>
+              )}
+            </For>
+
+            <button type="button" class="btn btn-muted btn-block" disabled={loading()} onClick={() => void loadUtxos()}>
+              {loading() ? 'Refreshing…' : 'Refresh'}
+            </button>
           </div>
-        </div>
-      ))}
-
-      <button type="button" style={refresh} disabled={loading} onClick={() => void load()}>
-        {loading ? 'Refreshing…' : 'Refresh'}
-      </button>
-    </div>
+        </Show>
+      </Show>
+    </Show>
   );
 }
-
-const hint: React.CSSProperties = { fontSize: 13, color: '#4a5568' };
-const refresh: React.CSSProperties = {
-  width: '100%',
-  padding: '8px 12px',
-  fontSize: 13,
-  fontWeight: 600,
-  color: '#fff',
-  background: '#4a5568',
-  border: 'none',
-  borderRadius: 6,
-  cursor: 'pointer',
-};

@@ -15,7 +15,7 @@ import type {
   CanResolveToUTxO,
 } from '@harmoniclabs/buildooor';
 
-export type Network = 'mainnet' | 'preview' | 'preprod';
+export type Network = 'mainnet' | 'preview' | 'preprod' | 'quantum-dingo';
 
 export interface ChainTip {
   slot: number;

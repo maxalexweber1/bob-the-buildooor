@@ -15,6 +15,7 @@ export async function getProvider(): Promise<IChainProvider> {
     kupoUrl: s.kupoUrl,
     historyBackend: s.historyBackend,
     blockfrostProjectId: s.blockfrostProjectIds?.[s.network],
+    nodeApiUrl: s.nodeApiUrl,
     koiosApiKey: s.koiosApiKey,
     koiosUrl: s.koiosUrl,
   };

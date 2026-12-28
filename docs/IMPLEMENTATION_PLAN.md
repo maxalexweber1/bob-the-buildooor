@@ -121,8 +121,9 @@ Core rules:
 }
 ```
 > CIP-30 injection needs **no** `host_permissions` (the content-script relay suffices). Chain-data
-> providers, however, do: the public hosts (`*.koios.rest`, `*.blockfrost.io`) are declared, and a
-> self-hosted host is requested at runtime via `optional_host_permissions`. Pure-JS stack → **no**
+> providers, however, do: the default hosts (`*.koios.rest`, `n2n.onchainapps.io`,
+> `qdexplorer.onchainapps.io`, loopback for local nodes) are declared, and a self-hosted host is requested
+> at runtime via `optional_host_permissions`. Pure-JS stack → **no**
 > `'wasm-unsafe-eval'` and the CSP also carries `frame-ancestors 'none'`.
 
 ---

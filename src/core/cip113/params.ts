@@ -14,7 +14,7 @@
 // provider layer (same reasoning as core/handle.ts's injected lookup).
 
 /** Chain networks CIP-113 params can be configured for (compatible with the provider `Network`). */
-export type Cip113Network = 'mainnet' | 'preview' | 'preprod';
+export type Cip113Network = 'mainnet' | 'preview' | 'preprod' | 'quantum-dingo';
 
 export interface Cip113Params {
   /** Script hash (28 bytes, 56 hex) of the shared programmable-logic-base payment credential. */

@@ -1,106 +1,114 @@
 // Activity / transaction history (read-only). Aggregates the wallet's net effect per tx over all its
 // HD addresses (computed in core/tx/history). All chain strings render as text nodes (CLAUDE.md §1.8);
-// the explorer link opens cardanoscan in a new tab.
-import { useEffect } from 'react';
-import { useWalletData } from './store';
+// the explorer link opens in a new tab.
+import { createEffect, For, Show } from 'solid-js';
+import { history, loadHistory, network } from './store';
 import type { HistoryEntry } from '../shared/internal';
 import type { Network } from '../background/provider/IChainProvider';
-import { formatAdaSigned, explorerTxUrl, shortId, relativeTime, TokenAvatar, card } from './ui';
+import { formatAdaSigned, explorerTxUrl, shortId, relativeTime, TokenAvatar } from './ui';
 
 export function History() {
-  // Stale-while-revalidate (store.ts): last loaded entries render instantly; refresh runs quietly.
-  const { network, history, loadHistory: load } = useWalletData();
-  const entries = history.data;
-  const loading = history.refreshing;
-  const error = history.error;
+  const slice = history;
+  const entries = () => slice().data;
+  const list = () => entries() ?? [];
+  const loading = () => slice().refreshing;
+  const error = () => slice().error;
 
   // Self-healing load: first mount + whenever the slice is invalidated. `!error` stops retry loops.
-  useEffect(() => {
-    if (!entries && !loading && !error) void load();
-  }, [entries, loading, error, load]);
-
-  if (loading && !entries) return <p style={hint}>Loading activity…</p>;
-  if (error && !entries) {
-    return (
-      <div>
-        <p style={{ ...hint, color: '#c05621' }}>{error}</p>
-        <button type="button" style={refresh} onClick={() => void load()}>
-          Retry
-        </button>
-      </div>
-    );
-  }
-  if (!entries || entries.length === 0) return <p style={hint}>No transactions yet.</p>;
+  createEffect(
+    () => ({ data: slice().data, refreshing: slice().refreshing, error: slice().error }),
+    (s) => {
+      if (!s.data && !s.refreshing && !s.error) void loadHistory();
+    },
+  );
 
   return (
-    <div>
-      {entries.map((e) => (
-        <Row key={e.txHash} e={e} network={network} />
-      ))}
-      <button type="button" style={refresh} disabled={loading} onClick={() => void load()}>
-        {loading ? 'Refreshing…' : 'Refresh'}
-      </button>
-    </div>
+    <Show when={!loading() || entries()} fallback={<p class="hint">Loading activity…</p>}>
+      <Show
+        when={entries() || !error()}
+        fallback={
+          <div>
+            <p class="warn">{error()}</p>
+            <button type="button" class="btn btn-muted btn-block" onClick={() => void loadHistory()}>
+              Retry
+            </button>
+          </div>
+        }
+      >
+        <Show when={list().length > 0} fallback={<p class="hint">No transactions yet.</p>}>
+          <div>
+            <For each={list()}>
+              {(e) => <Row e={e} network={network()} />}
+            </For>
+            <button type="button" class="btn btn-muted btn-block" disabled={loading()} onClick={() => void loadHistory()}>
+              {loading() ? 'Refreshing…' : 'Refresh'}
+            </button>
+          </div>
+        </Show>
+      </Show>
+    </Show>
   );
 }
 
-function Row({ e, network }: { e: HistoryEntry; network: Network }) {
-  const inbound = e.direction === 'in';
-  const icon = e.direction === 'in' ? '↓' : e.direction === 'out' ? '↑' : '↻';
-  const color = e.direction === 'in' ? '#2f855a' : e.direction === 'out' ? '#c53030' : '#4a5568';
-  const verb = e.direction === 'in' ? 'Received' : e.direction === 'out' ? 'Sent' : 'Self-transfer';
-  const party = e.counterparties[0];
+function Row(props: { e: HistoryEntry; network: Network }) {
+  const e = () => props.e;
+  const inbound = () => e().direction === 'in';
+  const icon = () => (e().direction === 'in' ? '↓' : e().direction === 'out' ? '↑' : '↻');
+  const color = () => (e().direction === 'in' ? '#22c55e' : e().direction === 'out' ? '#ef4444' : '#9ca3af');
+  const verb = () => (e().direction === 'in' ? 'Received' : e().direction === 'out' ? 'Sent' : 'Self-transfer');
+  const party = () => e().counterparties[0];
 
   return (
-    <div style={card}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <span style={{ width: 28, height: 28, minWidth: 28, borderRadius: '50%', background: `${color}1a`, color, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>
-          {icon}
+    <div class="card">
+      <div class="row" style={{ gap: '10px' }}>
+        <span class="tx-row-icon" style={{ background: `${color()}22`, color: color() }}>
+          {icon()}
         </span>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 13, fontWeight: 600 }}>{verb}</div>
-          <div style={{ fontSize: 11, color: '#718096' }}>{relativeTime(e.blockTime)}</div>
+        <div class="grow">
+          <div style={{ 'font-size': '13px', 'font-weight': 600 }}>{verb()}</div>
+          <div class="note" style={{ margin: 0 }}>
+            {relativeTime(e().blockTime)}
+          </div>
         </div>
-        <div style={{ textAlign: 'right' }}>
-          <div style={{ fontWeight: 700, color }}>{formatAdaSigned(e.netLovelace)}</div>
-          {e.fee && !inbound && <div style={{ fontSize: 11, color: '#a0aec0' }}>fee {formatAdaSigned(`-${e.fee}`).replace('−', '')}</div>}
+        <div class="right">
+          <div class="tx-amt" style={{ color: color() }}>
+            {formatAdaSigned(e().netLovelace)}
+          </div>
+          {e().fee && !inbound() && (
+            <div class="fee-mini">fee {formatAdaSigned(`-${e().fee}`).replace('−', '')}</div>
+          )}
         </div>
       </div>
 
-      {e.netAssets.length > 0 && (
-        <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {e.netAssets.map((a) => {
-            const name = a.assetNameUtf8 ?? `${a.assetNameHex.slice(0, 12)}…`;
-            return (
-              <div key={a.unit} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
-                <TokenAvatar policyId={a.policyId} label={name} size={18} />
-                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
-                <span style={{ color: a.quantity.startsWith('-') ? '#c53030' : '#2f855a' }}>{a.quantity}</span>
-              </div>
-            );
-          })}
+      <Show when={e().netAssets.length > 0}>
+        <div class="col mt8">
+          <For each={e().netAssets}>
+            {(a) => {
+              const name = a.assetNameUtf8 ?? `${a.assetNameHex.slice(0, 12)}…`;
+              return (
+                <div class="row" style={{ gap: '6px', 'font-size': '12px' }}>
+                  <TokenAvatar policyId={a.policyId} label={name} size={18} />
+                  <span class="asset-name ellipsis">{name}</span>
+                  <span style={{ color: a.quantity.startsWith('-') ? '#ef4444' : '#22c55e' }}>{a.quantity}</span>
+                </div>
+              );
+            }}
+          </For>
         </div>
-      )}
+      </Show>
 
-      <div style={{ marginTop: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: '#718096' }}>
-        {party ? <span title={party}>{e.direction === 'in' ? 'from' : 'to'} {shortId(party, 10)}</span> : <span />}
-        <a href={explorerTxUrl(network, e.txHash)} target="_blank" rel="noreferrer" style={{ color: '#2b6cb0', textDecoration: 'none' }}>
-          {shortId(e.txHash)} ↗
+      <div class="row-between mt8" style={{ 'font-size': '11px' }}>
+        {party() ? (
+          <span class="muted" title={party()}>
+            {e().direction === 'in' ? 'from' : 'to'} {shortId(party() ?? '', 10)}
+          </span>
+        ) : (
+          <span />
+        )}
+        <a class="link" href={explorerTxUrl(props.network, e().txHash)} target="_blank" rel="noreferrer">
+          {shortId(e().txHash)} ↗
         </a>
       </div>
     </div>
   );
 }
-
-const hint: React.CSSProperties = { fontSize: 13, color: '#4a5568' };
-const refresh: React.CSSProperties = {
-  width: '100%',
-  padding: '8px 12px',
-  fontSize: 13,
-  fontWeight: 600,
-  color: '#fff',
-  background: '#4a5568',
-  border: 'none',
-  borderRadius: 6,
-  cursor: 'pointer',
-};

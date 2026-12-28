@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
+import solid from '@solidjs/vite-plugin';
 import { crx } from '@crxjs/vite-plugin';
 import manifest from './manifest.config';
 
@@ -7,7 +7,7 @@ import manifest from './manifest.config';
 // popup HTML) straight from manifest.config.ts and auto-registers any
 // `?script`-imported file as a web-accessible resource (used for inpage injection).
 export default defineConfig({
-  plugins: [react(), crx({ manifest })],
+  plugins: [solid(), crx({ manifest })],
   // The @harmoniclabs/* packages are CommonJS without an `exports`/`module` field —
   // pre-bundle them so Vite's dep optimizer resolves them cleanly in dev.
   optimizeDeps: {

@@ -19,7 +19,7 @@ pickers (`src/inpage/provider.ts`, guarded by an e2e decode assertion).
 | `unlimitedStorage` | Cache chain data without the small default quota. |
 | `idle` / `alarms` | Auto-lock timer — bounds exposure of the in-memory unlock key. |
 | content script `<all_urls>` | Inject the CIP-30 provider; relay only, holds no keys. |
-| `host_permissions` `*.koios.rest` / `*.blockfrost.io` | Read-only provider fetches (else CORS-blocked); no key material sent. |
+| `host_permissions` `*.koios.rest` / `n2n.onchainapps.io` / `qdexplorer.onchainapps.io` / loopback `127.0.0.1`·`localhost` | Read-only provider fetches (else CORS-blocked); no key material sent. |
 | `optional_host_permissions` (http/https) | Runtime-only, for a self-hosted provider URL. |
 
 No remote/inline code (CSP `script-src 'self'`, no `wasm-unsafe-eval`). No analytics/telemetry;

@@ -27,27 +27,25 @@
   "comment": "Exact-pinned versions (no ^): a key-handling extension minimizes supply-chain drift (CLAUDE.md §2). Bump deliberately. buildooor 0.2.9 ships keepRelevant (PR#12) + cardano-ledger-ts 0.5.6 (Conway certs, aux-data fixes upstreamed; only the totCollateral guard still needs patches/).",
   "dependencies": {
     "@cardano-foundation/ledgerjs-hw-app-cardano": "8.0.0",
-    "@harmoniclabs/buildooor": "0.2.9",
+    "@harmoniclabs/buildooor": "^0.2.10",
     "@ledgerhq/hw-transport-webhid": "6.36.0",
+    "@noble/hashes": "2.5.0",
+    "@noble/post-quantum": "0.8.0",
     "@scure/bip39": "1.6.0",
     "@trezor/connect-webextension": "9.7.3",
     "buffer": "6.0.3",
-    "react": "18.3.1",
-    "react-dom": "18.3.1",
-    "zustand": "4.5.7"
+    "solid-js": "2.0.6",
+    "@solidjs/web": "2.0.6"
   },
   "devDependencies": {
     "@crxjs/vite-plugin": "2.7.1",
     "@lavamoat/allow-scripts": "5.0.2",
     "@playwright/test": "1.61.1",
+    "@solidjs/vite-plugin": "3.0.1",
     "@types/chrome": "0.0.270",
-    "@types/react": "18.3.31",
-    "@types/react-dom": "18.3.7",
     "@typescript-eslint/eslint-plugin": "8.62.0",
     "@typescript-eslint/parser": "8.62.0",
-    "@vitejs/plugin-react": "6.0.3",
     "eslint": "8.57.1",
-    "eslint-plugin-react-hooks": "4.6.2",
     "patch-package": "8.0.1",
     "prettier": "3.8.4",
     "typescript": "5.9.3",
@@ -61,7 +59,7 @@
       "@trezor/connect-webextension>@trezor/connect>@trezor/blockchain-link>@stellar/stellar-sdk#14.2.0": false,
       "@trezor/connect-webextension>@trezor/connect>@trezor/device-authenticity>@trezor/protobuf>protobufjs#7.4.0": false,
       "@trezor/connect-webextension>@trezor/connect>@trezor/protobuf>protobufjs#7.5.5": false,
-      "@trezor/connect-webextension>@trezor/connect>@trezor/transport>usb#2.18.0": false,
+      "@trezor/connect-webextension>@trezor/connect>@trezor/transport>usb#2.19.1": false,
       "@trezor/connect-webextension>@trezor/connect>@trezor/utxo-lib>blake-hash#2.0.0": false,
       "@trezor/connect-webextension>@trezor/connect>@trezor/utxo-lib>tiny-secp256k1#1.1.7": false
     }

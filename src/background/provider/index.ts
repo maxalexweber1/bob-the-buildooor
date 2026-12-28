@@ -17,6 +17,9 @@ export { KoiosProvider } from './koios';
 
 import type { UTxO } from '@harmoniclabs/buildooor';
 import type { IChainProvider, Network } from './IChainProvider';
+import type { ProviderKind } from '../../shared/nodeEndpoints';
+import { defaultNodeApiBaseUrl } from '../../shared/nodeEndpoints';
+export type { ProviderKind };
 import { BlockfrostProvider } from './blockfrost';
 import { OgmiosProvider } from './ogmios';
 import { OgmiosKupoProvider } from './ogmios-kupo';
@@ -33,8 +36,6 @@ export function collectUtxos(provider: IChainProvider, addresses: string[]): Pro
   return Promise.all(addresses.map((a) => provider.getUtxos(a))).then((rows) => rows.flat());
 }
 
-export type ProviderKind = 'blockfrost' | 'koios' | 'ogmios';
-
 /** Remote indexer that can back the "history/metadata" half of a composite (a local Ogmios+Kupo
  *  primary can't serve tx history, token names/images, ADA-Handle lookup or confirmation polling). */
 export type HistoryBackend = 'blockfrost' | 'koios';
@@ -42,8 +43,12 @@ export type HistoryBackend = 'blockfrost' | 'koios';
 export interface ProviderConfig {
   kind: ProviderKind;
   network: Network;
-  /** Blockfrost project id (kind='blockfrost'). */
+  /** Blockfrost project id (legacy kind='blockfrost'). */
   blockfrostProjectId?: string | undefined;
+  /** Optional custom base URL override for a Blockfrost-compatible node provider
+   * (kind='gerolamo' | 'gerolamino' | 'dolos' | 'dingo'); blank uses that node's default.
+   */
+  nodeApiUrl?: string | undefined;
   /** Optional Koios bearer token (kind='koios'). */
   koiosApiKey?: string | undefined;
   /** Optional custom/self-hosted Koios base URL (kind='koios'); falls back to env, then the public default. */
@@ -70,8 +75,21 @@ export function createProvider(config: ProviderConfig): IChainProvider {
   switch (config.kind) {
     case 'blockfrost': {
       const projectId = config.blockfrostProjectId ?? blockfrostKeyFromEnv(config.network);
-      if (!projectId) throw new Error(`no Blockfrost project id configured for ${config.network}`);
+      if (!projectId && config.network !== 'quantum-dingo') {
+        throw new Error(`no Blockfrost project id configured for ${config.network}`);
+      }
       return new BlockfrostProvider(config.network, projectId, { timeoutMs: config.timeoutMs });
+    }
+    case 'gerolamo':
+    case 'gerolamino':
+    case 'dolos':
+    case 'dingo': {
+      const baseUrl = config.nodeApiUrl?.trim() || defaultNodeApiBaseUrl(config.kind, config.network);
+      return new BlockfrostProvider(config.network, config.blockfrostProjectId, {
+        baseUrl,
+        name: config.kind,
+        timeoutMs: config.timeoutMs,
+      });
     }
     case 'koios':
       return new KoiosProvider(config.network, {
@@ -130,6 +148,9 @@ function blockfrostKeyFromEnv(network: Network): string | undefined {
       return env.VITE_BLOCKFROST_PROJECT_ID_PREPROD;
     case 'mainnet':
       return env.VITE_BLOCKFROST_PROJECT_ID_MAINNET;
+    case 'quantum-dingo':
+      // MiniBF needs no key; env is an optional override for a self-hosted endpoint that wants one.
+      return env.VITE_BLOCKFROST_PROJECT_ID_QUANTUM_DINGO;
   }
 }
 
@@ -140,11 +161,13 @@ function blockfrostKeyFromEnv(network: Network): string | undefined {
 function koiosUrlFromEnv(network: Network): string | undefined {
   const env = import.meta.env as Record<string, string | undefined>;
   const perNetwork =
-    network === 'preview'
-      ? env.VITE_KOIOS_URL_PREVIEW
-      : network === 'preprod'
-        ? env.VITE_KOIOS_URL_PREPROD
-        : env.VITE_KOIOS_URL_MAINNET;
+    network === 'quantum-dingo'
+      ? undefined
+      : network === 'preview'
+        ? env.VITE_KOIOS_URL_PREVIEW
+        : network === 'preprod'
+          ? env.VITE_KOIOS_URL_PREPROD
+          : env.VITE_KOIOS_URL_MAINNET;
   // `||` (not `??`): an empty string from an unset-but-present `.env` line must NOT win — fall back.
   return perNetwork || env.VITE_KOIOS_URL || undefined;
 }
@@ -154,10 +177,12 @@ function koiosUrlFromEnv(network: Network): string | undefined {
 function kupoUrlFromEnv(network: Network): string | undefined {
   const env = import.meta.env as Record<string, string | undefined>;
   const perNetwork =
-    network === 'preview'
-      ? env.VITE_KUPO_URL_PREVIEW
-      : network === 'preprod'
-        ? env.VITE_KUPO_URL_PREPROD
-        : env.VITE_KUPO_URL_MAINNET;
+    network === 'quantum-dingo'
+      ? undefined
+      : network === 'preview'
+        ? env.VITE_KUPO_URL_PREVIEW
+        : network === 'preprod'
+          ? env.VITE_KUPO_URL_PREPROD
+          : env.VITE_KUPO_URL_MAINNET;
   return perNetwork || env.VITE_KUPO_URL || undefined;
 }

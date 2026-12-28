@@ -1,7 +1,8 @@
 // Shared popup UI helpers + small presentational components. Privileged context. All external strings
-// render as React text nodes only (CLAUDE.md §1.8) — never dangerouslySetInnerHTML.
-import { useEffect, useState, type CSSProperties } from 'react';
+// render as Solid text nodes only (CLAUDE.md §1.8) — never innerHTML.
+import { createSignal, onSettled } from 'solid-js';
 import { wallet } from '../shared/walletClient';
+import { PROVIDER_LABELS } from '../shared/nodeEndpoints';
 import type { Network } from '../background/provider/IChainProvider';
 
 /** lovelace → ADA string (trims trailing zeros). */
@@ -21,8 +22,9 @@ export function formatAdaSigned(lovelace: string): string {
   return `${sign}${formatAda((v < 0n ? -v : v).toString())} ₳`;
 }
 
-/** cardanoscan URL for a tx, network-aware (preview./preprod. subdomains; mainnet = root). */
+/** Explorer URL for a tx, network-aware. quantum-dingo has its own explorer. */
 export function explorerTxUrl(network: Network, txHash: string): string {
+  if (network === 'quantum-dingo') return `https://qdexplorer.onchainapps.io/transaction/${txHash}`;
   const sub = network === 'mainnet' ? '' : `${network}.`;
   return `https://${sub}cardanoscan.io/transaction/${txHash}`;
 }
@@ -58,61 +60,70 @@ export function relativeTime(unixSeconds: number, nowMs: number = Date.now()): s
  * else a colour-from-policy-id circle with the name's initial. `image` is only ever a self-contained
  * data: URI here, so it renders under the tight `img-src 'self' data:` CSP.
  */
-export function TokenAvatar({
-  policyId,
-  label,
-  image,
-  size = 24,
-}: {
+export function TokenAvatar(props: {
   policyId: string;
   label: string;
   image?: string | undefined;
   size?: number;
 }) {
-  const base: CSSProperties = {
-    width: size,
-    height: size,
-    minWidth: size,
-    borderRadius: '50%',
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  };
-  if (image) {
+  const size = () => props.size ?? 24;
+  if (props.image) {
     return (
-      <img aria-hidden src={image} alt="" style={{ ...base, objectFit: 'cover' }} />
+      <img
+        aria-hidden="true"
+        src={props.image}
+        alt=""
+        style={{
+          width: `${size()}px`,
+          height: `${size()}px`,
+          'min-width': `${size()}px`,
+          'border-radius': '50%',
+          'object-fit': 'cover',
+        }}
+      />
     );
   }
   return (
     <span
-      aria-hidden
+      aria-hidden="true"
       style={{
-        ...base,
-        background: assetColor(policyId),
+        width: `${size()}px`,
+        height: `${size()}px`,
+        'min-width': `${size()}px`,
+        'border-radius': '50%',
+        display: 'inline-flex',
+        'align-items': 'center',
+        'justify-content': 'center',
+        overflow: 'hidden',
+        background: assetColor(props.policyId),
         color: '#fff',
-        fontSize: size * 0.45,
-        fontWeight: 700,
-        textTransform: 'uppercase',
+        'font-size': `${size() * 0.45}px`,
+        'font-weight': 700,
+        'text-transform': 'uppercase',
       }}
     >
-      {(label[0] ?? '?').replace(/[^\x20-\x7e]/, '?')}
+      {(props.label[0] ?? '?').replace(/[^\x20-\x7e]/, '?')}
     </span>
   );
 }
 
 /** Live provider-connection badge: shows the active provider and whether it's reachable. */
 export function ProviderBadge() {
-  const [state, setState] = useState<'checking' | 'online' | 'offline'>('checking');
-  const [label, setLabel] = useState('provider');
-  const [reason, setReason] = useState('');
+  const [state, setState] = createSignal<'checking' | 'online' | 'offline'>('checking');
+  const [label, setLabel] = createSignal('provider');
+  const [reason, setReason] = createSignal('');
 
-  useEffect(() => {
+  onSettled(() => {
     let active = true;
-    (async () => {
+    void (async () => {
       try {
         const s = await wallet.getSettings();
-        if (active) setLabel(s.providerKind === 'ogmios' ? `ogmios ${s.ogmiosUrl ?? ''}`.trim() : s.providerKind);
+        if (active)
+          setLabel(
+            s.providerKind === 'ogmios'
+              ? `ogmios ${s.ogmiosUrl ?? ''}`.trim()
+              : (PROVIDER_LABELS[s.providerKind] ?? s.providerKind),
+          );
         await wallet.pingProvider();
         if (active) setState('online');
       } catch (e) {
@@ -125,24 +136,13 @@ export function ProviderBadge() {
     return () => {
       active = false;
     };
-  }, []);
+  });
 
-  const color = state === 'online' ? '#2f855a' : state === 'offline' ? '#c53030' : '#a0aec0';
-  const text = state === 'checking' ? `${label}…` : state === 'online' ? `${label} connected` : `${label} offline`;
+  const text = () => (state() === 'checking' ? `${label()}…` : state() === 'online' ? `${label()} · connected` : `${label()} · offline`);
   return (
-    <span title={reason || text} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, color, maxWidth: '100%' }}>
-      <span style={{ width: 8, height: 8, minWidth: 8, borderRadius: '50%', background: color, display: 'inline-block' }} />
-      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-        {state === 'offline' && reason ? `${label}: ${reason}` : text}
-      </span>
+    <span class={`provider provider-${state()}`} title={reason() || text()}>
+      <span class="provider-dot" />
+      <span class="provider-label">{text()}</span>
     </span>
   );
 }
-
-export const card: React.CSSProperties = {
-  background: '#fff',
-  border: '1px solid #e2e8f0',
-  borderRadius: 10,
-  padding: 14,
-  marginBottom: 12,
-};
