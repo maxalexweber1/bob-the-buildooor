@@ -1,9 +1,10 @@
 // Shared popup UI helpers + small presentational components. Privileged context. All external strings
 // render as Solid text nodes only (CLAUDE.md §1.8) — never innerHTML.
-import { createSignal, onSettled } from 'solid-js';
+import { createEffect, createSignal, Show } from 'solid-js';
 import { wallet } from '../shared/walletClient';
-import { PROVIDER_LABELS } from '../shared/nodeEndpoints';
-import type { Network } from '../background/provider/IChainProvider';
+import { defaultNodeApiBaseUrl, isNodeProviderKind, PROVIDER_LABELS } from '../shared/nodeEndpoints';
+import type { Network, ProviderInfo } from '../background/provider/IChainProvider';
+import type { ProviderKind } from '../shared/nodeEndpoints';
 
 /** lovelace → ADA string (trims trailing zeros). */
 export function formatAda(lovelace: string): string {
@@ -107,42 +108,146 @@ export function TokenAvatar(props: {
   );
 }
 
-/** Live provider-connection badge: shows the active provider and whether it's reachable. */
-export function ProviderBadge() {
+/** Live connection card: shows where/how the wallet is connected + what the node reports (tip, health, capabilities). */
+export function ProviderBadge(props: { refresh?: string | number }) {
   const [state, setState] = createSignal<'checking' | 'online' | 'offline'>('checking');
   const [label, setLabel] = createSignal('provider');
+  const [network, setNetwork] = createSignal('');
+  const [endpoint, setEndpoint] = createSignal('');
   const [reason, setReason] = createSignal('');
+  const [info, setInfo] = createSignal<ProviderInfo | null>(null);
 
-  onSettled(() => {
-    let active = true;
-    void (async () => {
-      try {
-        const s = await wallet.getSettings();
-        if (active)
-          setLabel(
-            s.providerKind === 'ogmios'
-              ? `ogmios ${s.ogmiosUrl ?? ''}`.trim()
-              : (PROVIDER_LABELS[s.providerKind] ?? s.providerKind),
-          );
-        await wallet.pingProvider();
-        if (active) setState('online');
-      } catch (e) {
-        if (active) {
+  createEffect(
+    () => props.refresh ?? 0,
+    () => {
+      let active = true;
+      setState('checking');
+      setReason('');
+      setInfo(null);
+      void (async () => {
+        try {
+          const s = await wallet.getSettings();
+          if (!active) return;
+          setLabel(PROVIDER_LABELS[s.providerKind] ?? s.providerKind);
+          setNetwork(s.network);
+          if (isNodeProviderKind(s.providerKind)) {
+            setEndpoint(s.nodeApiUrl?.trim() || (defaultNodeApiBaseUrl(s.providerKind, s.network) ?? ''));
+          } else {
+            setEndpoint('');
+          }
+          const res = await wallet.pingProvider();
+          if (!active) return;
+          setInfo(res);
+          setLabel(PROVIDER_LABELS[res.provider as ProviderKind] ?? res.provider);
+          setNetwork(res.network);
+          setEndpoint(res.endpoint);
+          setState('online');
+        } catch (e) {
+          if (!active) return;
           setState('offline');
           setReason(e instanceof Error ? e.message : 'unreachable');
         }
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  });
-
-  const text = () => (state() === 'checking' ? `${label()}…` : state() === 'online' ? `${label()} · connected` : `${label()} · offline`);
-  return (
-    <span class={`provider provider-${state()}`} title={reason() || text()}>
-      <span class="provider-dot" />
-      <span class="provider-label">{text()}</span>
-    </span>
+      })();
+      return () => {
+        active = false;
+      };
+    },
   );
+
+  const statusText = () =>
+    state() === 'checking'
+      ? `${label()} · checking…`
+      : state() === 'online'
+        ? `${label()} · connected`
+        : `${label()} · offline`;
+  const activeInfo = () => info();
+
+  return (
+    <div class={`provider-card provider-card-${state()}`} title={reason() || statusText()}>
+      <div class="provider-head">
+        <span class={`provider provider-${state()}`}>
+          <span class="provider-dot" />
+          <span class="provider-label">{statusText()}</span>
+        </span>
+        <Show when={network()}>
+          <span class="provider-net">{network()}</span>
+        </Show>
+      </div>
+      <Show when={endpoint()}>
+        <div class="provider-where">
+          <span class="provider-where-label">{state() === 'online' ? 'Connected endpoint' : 'Endpoint'}</span>
+          <code class="provider-url mono">{endpoint()}</code>
+        </div>
+      </Show>
+      <Show when={state() === 'online' && activeInfo()}>
+        {(i) => (
+          <>
+            <div class="provider-facts">
+              <span class="fact">
+                block <b>{i().tip.height.toLocaleString()}</b>
+              </span>
+              <span class="fact">
+                slot <b>{i().tip.slot.toLocaleString()}</b>
+              </span>
+              <Show when={i().epoch !== undefined}>
+                <span class="fact">
+                  epoch <b>{i().epoch}</b>
+                </span>
+              </Show>
+              <Show when={i().health !== null}>
+                <span class="fact">{i().health ? '✓ healthy' : '✗ unhealthy'}</span>
+              </Show>
+              <span class="fact">
+                <b>{i().latencyMs}</b> ms
+              </span>
+            </div>
+            <Show when={capabilityText(i())}>
+              <p class="provider-caps">{capabilityText(i())}</p>
+            </Show>
+            <Show when={indexText(i())}>
+              <p class="provider-caps">{indexText(i())}</p>
+            </Show>
+          </>
+        )}
+      </Show>
+      <Show when={state() === 'checking'}>
+        <p class="provider-hint">Checking node health and chain tip…</p>
+      </Show>
+      <Show when={state() === 'offline'}>
+        <p class="provider-error">{reason() || 'unreachable'}</p>
+      </Show>
+    </div>
+  );
+}
+
+function featureText(features: Record<string, boolean> | undefined): string {
+  if (!features) return '';
+  return Object.entries(features)
+    .filter(([, on]) => on)
+    .map(([key]) => key)
+    .join(' · ');
+}
+
+function capabilityText(i: ProviderInfo): string {
+  const bits: string[] = [];
+  if (i.profile) bits.push(`profile ${i.profile}`);
+  if (i.nodeNetwork && i.nodeNetwork !== i.network) bits.push(`node network ${i.nodeNetwork}`);
+  if (i.endpointsServed !== undefined) {
+    bits.push(
+      `${i.endpointsServed} endpoints${i.endpointsMasked ? ` (+${i.endpointsMasked} masked)` : ''}`,
+    );
+  }
+  const feats = featureText(i.features);
+  if (feats) bits.push(feats);
+  if (i.serverVersion) bits.push(`server v${i.serverVersion}`);
+  return bits.join(' · ');
+}
+
+function indexText(i: ProviderInfo): string {
+  const bits: string[] = [];
+  if (i.utxoCount !== undefined) bits.push(`${i.utxoCount.toLocaleString()} UTxOs`);
+  if (i.indexedTxs !== undefined) bits.push(`${i.indexedTxs.toLocaleString()} indexed txs`);
+  if (i.indexLagSlots !== undefined) bits.push(`index lag ${i.indexLagSlots} slots`);
+  if (i.historyNote) bits.push(i.historyNote);
+  return bits.join(' · ');
 }

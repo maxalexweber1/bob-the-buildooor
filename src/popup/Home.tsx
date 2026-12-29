@@ -1,18 +1,22 @@
-// Unlocked-wallet shell: a tab bar (Dashboard / Activity / UTxOs / Provider), with Send pushed as a
-// full view (and a Back). Each tab is a self-contained, read-only view except Provider (settings).
+// Unlocked-wallet shell: a tab bar (Dashboard / Activity / UTxOs / Stake / Gov / Provider), with Send
+// pushed as a full view (and a Back). Each tab is a self-contained view except Provider (settings).
 import { createSignal, For, Show } from 'solid-js';
 import { Dashboard } from './Dashboard';
 import { History } from './History';
 import { Utxos } from './Utxos';
+import { Stake } from './Stake';
+import { Gov } from './Gov';
 import { ProviderSettings } from './ProviderSettings';
 import { Send } from './Send';
 
-type View = 'dashboard' | 'activity' | 'utxos' | 'provider' | 'send';
+type View = 'dashboard' | 'activity' | 'utxos' | 'stake' | 'gov' | 'provider' | 'send';
 
 const TABS: Array<{ id: Exclude<View, 'send'>; label: string }> = [
   { id: 'dashboard', label: 'Wallet' },
   { id: 'activity', label: 'Activity' },
   { id: 'utxos', label: 'UTxOs' },
+  { id: 'stake', label: 'Stake' },
+  { id: 'gov', label: 'Gov' },
   { id: 'provider', label: 'Provider' },
 ];
 
@@ -58,6 +62,16 @@ export function Home() {
           <Show when={visited().has('utxos')}>
             <div style={pane('utxos')}>
               <Utxos />
+            </div>
+          </Show>
+          <Show when={visited().has('stake')}>
+            <div style={pane('stake')}>
+              <Stake />
+            </div>
+          </Show>
+          <Show when={visited().has('gov')}>
+            <div style={pane('gov')}>
+              <Gov />
             </div>
           </Show>
           <Show when={visited().has('provider')}>

@@ -159,7 +159,7 @@ export function Dashboard(props: { onSend: () => void }) {
         </div>
       </div>
       <div class="mb12">
-        <ProviderBadge />
+        <ProviderBadge refresh={network()} />
       </div>
 
       {error() && <p class="error-text">{error()}</p>}

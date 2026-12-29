@@ -292,8 +292,13 @@ body {
 .token-badge { margin-left: 6px; font-size: 10px; font-weight: 700; color: var(--harmonic-300); background: rgba(45, 212, 191, 0.12); border: 1px solid rgba(45, 212, 191, 0.3); border-radius: 4px; padding: 1px 5px; vertical-align: middle; }
 .avatar { width: 24px; height: 24px; min-width: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; }
 
-/* Provider badge — compact status pill; full error stays in `title` tooltip. */
-.provider { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-800); font-size: 11px; font-weight: 600; }
+/* Provider connection card: prominent where/how-connected surface + optional node telemetry. */
+.provider-card { display: flex; flex-direction: column; gap: 7px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-800); }
+.provider-card-online { border-color: rgba(34, 197, 94, 0.3); }
+.provider-card-offline { border-color: rgba(239, 68, 68, 0.35); }
+.provider-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.provider-net { min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 7px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-700); color: var(--muted); font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.provider { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-900); font-size: 11px; font-weight: 600; }
 .provider-dot { width: 7px; height: 7px; min-width: 7px; border-radius: 50%; background: var(--dim); display: inline-block; }
 .provider-online { color: var(--success); border-color: rgba(34, 197, 94, 0.35); background: rgba(34, 197, 94, 0.08); }
 .provider-online .provider-dot { background: var(--success); box-shadow: 0 0 6px rgba(34, 197, 94, 0.5); }
@@ -301,6 +306,16 @@ body {
 .provider-offline .provider-dot { background: var(--error); box-shadow: 0 0 6px rgba(239, 68, 68, 0.4); }
 .provider-checking { color: var(--muted); }
 .provider-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.provider-where { display: flex; flex-direction: column; gap: 2px; }
+.provider-where-label { font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+.provider-url { font-size: 11px; color: var(--text); overflow-wrap: anywhere; }
+.provider-facts { display: flex; flex-wrap: wrap; gap: 4px 5px; }
+.fact { padding: 2px 6px; border: 1px solid var(--border-soft); border-radius: 6px; background: var(--surface-950); color: var(--muted); font-size: 10.5px; }
+.fact b { color: var(--text); font-weight: 600; }
+.provider-caps { margin: 0; font-size: 10.5px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+.provider-hint, .provider-error { margin: 0; font-size: 11px; }
+.provider-hint { color: var(--muted); }
+.provider-error { color: var(--error); overflow-wrap: anywhere; }
 .provider-card-ping { display: inline-flex; }
 
 /* Asset / tx rows */

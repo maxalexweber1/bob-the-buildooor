@@ -113,6 +113,73 @@ describe('node providers (Gerolamo / Gerolamino / Dolos / Dingo)', () => {
     }
   });
 
+  it('getProviderInfo surfaces health, capability root, and Gerolamo status/index details', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('/blocks/latest')) return res({ slot: 841459, hash: 'cc'.repeat(32), height: 40397, epoch: 9 });
+      if (url.endsWith('/health')) return res({ is_healthy: true });
+      if (url.endsWith('/api/v0/')) {
+        return res({
+          version: '0.1.92',
+          profile: 'medium',
+          network: 'custom',
+          features: { fullChain: true, txByHash: true, indexedHistory: true },
+          endpoints: { served: 127, masked: 0 },
+        });
+      }
+      if (url.endsWith('/gerolamo/status')) {
+        return res({
+          utxo_count: 185,
+          index: { mb_tx: 88896, lag_slots: 1 },
+          coverage: { historyIndexed: true, note: 'transaction history is complete from genesis' },
+        });
+      }
+      return res({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const p = createProvider({ kind: 'gerolamo', network: 'quantum-dingo' });
+    const info = await p.getProviderInfo?.();
+    expect(info).toMatchObject({
+      provider: 'gerolamo',
+      network: 'quantum-dingo',
+      endpoint: 'https://qdexplorer.onchainapps.io/api/v0',
+      tip: { slot: 841459, height: 40397, hash: 'cc'.repeat(32) },
+      epoch: 9,
+      health: true,
+      serverVersion: '0.1.92',
+      profile: 'medium',
+      nodeNetwork: 'custom',
+      endpointsServed: 127,
+      endpointsMasked: 0,
+      utxoCount: 185,
+      indexedTxs: 88896,
+      indexLagSlots: 1,
+      historyNote: 'transaction history is complete from genesis',
+    });
+    expect(info?.features).toEqual({ fullChain: true, txByHash: true, indexedHistory: true });
+  });
+
+  it('getProviderInfo tolerates absent optional routes and resolves unprefixed Dingo root/health', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('/blocks/latest')) return res({ slot: 7, hash: 'dd'.repeat(32), height: 2, epoch: 0 });
+      if (url === 'http://node-host:3000/health') return res({ is_healthy: true });
+      if (url === 'http://node-host:3000/') return res({ url: 'https://blockfrost.io/', version: '0.9.0' });
+      return res({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const p = createProvider({ kind: 'dingo', network: 'preview', nodeApiUrl: 'http://node-host:3000/api/v0' });
+    const info = await p.getProviderInfo?.();
+    expect(info).toMatchObject({
+      provider: 'dingo',
+      endpoint: 'http://node-host:3000/api/v0',
+      tip: { slot: 7, height: 2 },
+      health: true,
+      serverVersion: '0.9.0',
+    });
+    expect(info?.profile).toBeUndefined();
+    expect(info?.endpointsServed).toBeUndefined();
+    expect(info?.utxoCount).toBeUndefined();
+  });
+
   it('legacy public Blockfrost still requires a project id on a classical network', () => {
     expect(() => new BlockfrostProvider('preview')).toThrow(/projectId/);
     expect(() => new BlockfrostProvider('preview', undefined, { baseUrl: 'http://local/api/v0' })).not.toThrow();

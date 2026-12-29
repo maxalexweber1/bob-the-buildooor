@@ -23,12 +23,134 @@ export interface ChainTip {
   height: number;
 }
 
+/** Live connection metadata returned by `pingProvider` — where the wallet is connected and what the node serves. */
+export interface ProviderInfo {
+  /** provider kind/name, e.g. 'gerolamo' */
+  provider: string;
+  network: Network;
+  /** effective base URL the wallet is talking to ('' for legacy providers that don't expose one) */
+  endpoint: string;
+  tip: ChainTip;
+  epoch?: number | undefined;
+  latencyMs: number;
+  /** /health result when the node exposes it; null when unavailable */
+  health: boolean | null;
+  serverVersion?: string | undefined;
+  profile?: string | undefined;
+  nodeNetwork?: string | undefined;
+  features?: Record<string, boolean> | undefined;
+  endpointsServed?: number | undefined;
+  endpointsMasked?: number | undefined;
+  utxoCount?: number | undefined;
+  indexedTxs?: number | undefined;
+  indexLagSlots?: number | undefined;
+  historyNote?: string | undefined;
+}
+
 /** A reference to a transaction touching an address (history listing), newest first. */
 export interface AddressTxRef {
   txHash: string;
   /** Unix seconds of the containing block (0 if unknown). */
   blockTime: number;
   blockHeight: number;
+}
+
+// ---- Stake / pools / CIP-1694 governance (Blockfrost-compatible endpoints) ----
+
+export interface StakeAccountInfo {
+  stakeAddress: string;
+  active: boolean;
+  registered: boolean;
+  /** Total ADA controlled by this stake credential, lovelace string. */
+  controlledAmount: string;
+  /** Rewards available to withdraw, lovelace string. */
+  withdrawableAmount: string;
+  rewardsSum?: string | undefined;
+  withdrawalsSum?: string | undefined;
+  poolId?: string | undefined;
+  drepId?: string | undefined;
+  activeEpoch?: number | undefined;
+}
+
+export interface PoolInfo {
+  poolId: string;
+  hex?: string | undefined;
+  name?: string | undefined;
+  ticker?: string | undefined;
+  homepage?: string | undefined;
+  activeStake: string;
+  liveStake: string;
+  liveSaturation?: number | undefined;
+  blocksMinted?: number | undefined;
+  declaredPledge?: string | undefined;
+  marginCost?: number | undefined;
+  fixedCost?: string | undefined;
+  liveDelegators?: number | undefined;
+  rewardAccount?: string | undefined;
+}
+
+export interface DRepInfo {
+  /** CIP-129 DRep identifier (`drep1…`), or pseudo `drep_always_abstain` / `drep_always_no_confidence`. */
+  id: string;
+  /** Raw credential hex from the node (CIP-129: header byte + 28-byte hash), when provided. */
+  hex?: string | undefined;
+  /** Voting power delegated to this DRep, lovelace string. */
+  amount: string;
+  active?: boolean | undefined;
+  activeEpoch?: number | undefined;
+  hasScript: boolean;
+  retired: boolean;
+  expired: boolean;
+  lastActiveEpoch?: number | undefined;
+  metadataUrl?: string | undefined;
+  metadataHash?: string | undefined;
+}
+
+export interface DRepDelegator {
+  address: string;
+  amount: string;
+}
+
+export interface GovProposalSummary {
+  /** CIP-129 `gov_action1…` id. */
+  id: string;
+  txHash: string;
+  certIndex: number;
+  governanceType: string;
+}
+
+export interface GovProposalDetail extends GovProposalSummary {
+  governanceDescription?: unknown;
+  deposit?: string | undefined;
+  returnAddress?: string | undefined;
+  ratifiedEpoch?: number | null | undefined;
+  enactedEpoch?: number | null | undefined;
+  droppedEpoch?: number | null | undefined;
+  expiredEpoch?: number | null | undefined;
+  expiration?: number | null | undefined;
+  metadataUrl?: string | undefined;
+  metadataHash?: string | undefined;
+}
+
+export interface GovVote {
+  txHash: string;
+  certIndex: number;
+  /** drep | spo | constitutional_committee (as returned by the node). */
+  voterRole: string;
+  voter: string;
+  /** yes | no | abstain */
+  vote: string;
+  proposalId?: string | undefined;
+  proposalTxHash?: string | undefined;
+  proposalCertIndex?: number | undefined;
+  metadataUrl?: string | undefined;
+  metadataHash?: string | undefined;
+  blockHeight?: number | undefined;
+  blockTime?: number | undefined;
+}
+
+export interface GovProposalVotes {
+  votes: GovVote[];
 }
 
 /** Full input/output detail of a tx — enough to compute the wallet's net delta (T-history). */
@@ -95,6 +217,8 @@ export interface IChainProvider {
   /** Authoritative Plutus ex-units (Ogmios). Absent on Blockfrost-REST / gerolamo for now. */
   evaluateTx?(txCbor: string): Promise<ScriptEvalResult[]>;
   getTip?(): Promise<ChainTip>;
+  /** Richer connection/status metadata for the active endpoint (health, tip, capability/index info). */
+  getProviderInfo?(): Promise<ProviderInfo>;
   /** Has this tx hash been included on-chain? Drives post-submit confirmation polling (needs history). */
   isConfirmed?(txHash: string): Promise<boolean>;
   /**
@@ -116,6 +240,18 @@ export interface IChainProvider {
    * unregistered, which CIP-95 prescribes for unknown registration state.
    */
   getStakeRegistration?(stakeAddress: string): Promise<boolean>;
+
+  // ---- delegation / pool / governance data (Blockfrost-compatible node endpoints) ----
+  getAccountInfo?(stakeAddress: string): Promise<StakeAccountInfo | null>;
+  getPools?(page?: number, count?: number): Promise<PoolInfo[]>;
+  getPool?(poolId: string): Promise<PoolInfo | null>;
+  getDReps?(page?: number, count?: number): Promise<DRepInfo[]>;
+  getDRep?(drepId: string): Promise<DRepInfo | null>;
+  getDRepVotes?(drepId: string): Promise<GovVote[]>;
+  getDRepDelegators?(drepId: string): Promise<DRepDelegator[]>;
+  getProposals?(page?: number, count?: number): Promise<GovProposalSummary[]>;
+  getProposal?(id: string): Promise<GovProposalDetail | null>;
+  getProposalVotes?(id: string): Promise<GovVote[]>;
 
   // ---- transaction history (needs historic state: Blockfrost/Koios; Ogmios omits → unsupported) ----
   /** Transactions touching an address, newest first; `page` is 1-based. */

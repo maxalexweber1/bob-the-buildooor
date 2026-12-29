@@ -55,7 +55,27 @@ describe('decodeCerts', () => {
 
 describe('decodeGovernance', () => {
   it('flags votes and counts proposals', () => {
-    expect(decodeGovernance(undefined, undefined)).toEqual({ hasVotes: false, proposals: 0 });
-    expect(decodeGovernance({ procedures: {} }, [{}, {}])).toEqual({ hasVotes: true, proposals: 2 });
+    expect(decodeGovernance(undefined, undefined)).toEqual({ hasVotes: false, proposals: 0, votes: [] });
+    expect(decodeGovernance({ procedures: {} }, [{}, {}])).toEqual({ hasVotes: true, proposals: 2, votes: [] });
+  });
+
+  it('decodes each vote choice + proposal ref', () => {
+    const vp = {
+      procedures: [
+        {
+          votes: [
+            { govActionId: { toString: () => 'aa#0' }, vote: { vote: 1 } },
+            { govActionId: { toString: () => 'bb#1' }, vote: { vote: 0 } },
+            { govActionId: { toString: () => 'cc#0' }, vote: { vote: 2 } },
+          ],
+        },
+      ],
+    };
+    const g = decodeGovernance(vp, undefined);
+    expect(g.votes).toEqual([
+      { proposalRef: 'aa#0', vote: 'yes' },
+      { proposalRef: 'bb#1', vote: 'no' },
+      { proposalRef: 'cc#0', vote: 'abstain' },
+    ]);
   });
 });

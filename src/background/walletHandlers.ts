@@ -1,12 +1,15 @@
 // Privileged wallet command handlers (T1.7). Invoked by the router ONLY for trusted extension-page
 // senders. Composes the vault (M1) with key/address derivation. Decrypted material (mnemonic, root)
 // lives only in these function scopes and is discarded on return (CLAUDE.md §1.1).
-import type { WalletCommand, WalletStatus, WalletOverview, BuiltTx, SubmitResult, UtxoView, HwAccountView, HwBuiltTx } from '../shared/internal';
+import type { WalletCommand, WalletStatus, WalletOverview, BuiltTx, SubmitResult, UtxoView, HwAccountView, HwBuiltTx, StakeOverview, DRepDetail, ProposalDetail, GovAction } from '../shared/internal';
 import { vault } from './vault';
 import { chromeSessionStore, chromeLocalStore } from './storage';
 import { touchAutoLock, cancelAutoLock } from './autolock';
 import { mnemonicToRoot, deriveKey, deriveFromAccount, Role } from '../core/keys';
-import { accountKeys, baseAddress, baseAddressFrom, bech32Network, keyHash28 } from '../core/address';
+import { accountKeys, baseAddress, baseAddressFrom, bech32Network, keyHash28, drepPublicKey, rewardAddress } from '../core/address';
+import { buildGovTx } from '../core/gov/tx';
+import { drepIdFromHash } from '../core/gov/ids';
+import { conwayRequiredKeyHashes } from '../core/tx/conwayKeys';
 import { cip113ParamsFor } from '../core/cip113/params';
 import { ownProgrammableAddresses, programmableTokenAddress } from '../core/cip113/address';
 import { findRegistryNode } from '../core/cip113/registry';
@@ -21,7 +24,7 @@ import { aggregateBalance, valueView } from '../core/balance';
 import { buildSend } from '../core/tx/build';
 import { summarizeTx } from '../core/tx/summary';
 import { computeHistoryEntry, type HistoryEntry } from '../core/tx/history';
-import type { AddressTxRef, AssetMetadata } from './provider/IChainProvider';
+import type { AddressTxRef, AssetMetadata, PoolInfo, DRepInfo, GovProposalSummary } from './provider/IChainProvider';
 import { collectUtxos } from './provider/index';
 import { signTxCbor } from './signer';
 import { pqSignerForWalletRole, signTxPq } from '../core/pq';
@@ -34,7 +37,7 @@ import { getPendingApproval, respondApproval } from './dapp/approvals';
 import { fetchAssetImage } from './assetImage';
 import { allowlist } from './dapp/allowlist';
 import { resolveHandle, type ResolvedHandle } from '../core/handle';
-import { Tx } from '@harmoniclabs/buildooor';
+import { Credential, Tx } from '@harmoniclabs/buildooor';
 import { hwAccounts } from './hw/accounts';
 import { hwAccountKeys, hwBaseAddress, type HwAccountKeys } from '../core/hw/xpubAccount';
 import { applyHwWitnesses, mapTxForLedger, type HwSigner, type HwWitness, type LedgerTxPayload } from '../core/hw/ledgerTx';
@@ -567,6 +570,155 @@ async function approveSendTx(id: string): Promise<SubmitResult> {
   return { txHash };
 }
 
+// ---- Staking / delegation / CIP-1694 governance reads + action building ----
+
+async function stakeOverviewCmd(): Promise<StakeOverview> {
+  const s = await settings.get();
+  const provider = await getProvider();
+  const root = mnemonicToRoot(await vault.getMnemonic());
+  touchAutoLock();
+  const keys = accountKeys(root, 0, s.network);
+  const stakeAddress = rewardAddress(keys, bech32Network(s.network)).toString();
+  const getAccount = provider.getAccountInfo?.bind(provider);
+  const getDRep = provider.getDRep?.bind(provider);
+  const drepId = drepIdFromHash(keyHash28(drepPublicKey(keys)));
+  const pp = await provider.getProtocolParameters();
+  const [account, drep] = await Promise.all([
+    getAccount ? getAccount(stakeAddress) : Promise.resolve(null),
+    getDRep ? getDRep(drepId) : Promise.resolve(null),
+  ]);
+  return {
+    stakeAddress,
+    account,
+    drepId,
+    drep,
+    keyDeposit: String(pp.stakeAddressDeposit),
+    drepDeposit: String(pp.drepDeposit),
+  };
+}
+
+async function poolsCmd(page?: number): Promise<PoolInfo[]> {
+  const provider = await getProvider();
+  const fn = provider.getPools?.bind(provider);
+  if (!fn) throw new Error(`${provider.name} cannot list stake pools`);
+  return fn(page ?? 1);
+}
+
+async function dRepsCmd(page?: number): Promise<DRepInfo[]> {
+  const provider = await getProvider();
+  const fn = provider.getDReps?.bind(provider);
+  if (!fn) throw new Error(`${provider.name} cannot list DReps`);
+  return fn(page ?? 1);
+}
+
+async function dRepDetailCmd(drepId: string): Promise<DRepDetail> {
+  const provider = await getProvider();
+  const getDRep = provider.getDRep?.bind(provider);
+  const getVotes = provider.getDRepVotes?.bind(provider);
+  const getDelegators = provider.getDRepDelegators?.bind(provider);
+  const [info, votes, delegators] = await Promise.all([
+    getDRep ? getDRep(drepId) : Promise.resolve(null),
+    getVotes ? getVotes(drepId) : Promise.resolve([]),
+    getDelegators ? getDelegators(drepId) : Promise.resolve([]),
+  ]);
+  return { info, votes, delegators };
+}
+
+async function proposalsCmd(page?: number): Promise<GovProposalSummary[]> {
+  const provider = await getProvider();
+  const fn = provider.getProposals?.bind(provider);
+  if (!fn) throw new Error(`${provider.name} cannot list governance proposals`);
+  return fn(page ?? 1);
+}
+
+async function proposalDetailCmd(id: string): Promise<ProposalDetail> {
+  const provider = await getProvider();
+  const getProposal = provider.getProposal?.bind(provider);
+  const getVotes = provider.getProposalVotes?.bind(provider);
+  const [proposal, votes] = await Promise.all([
+    getProposal ? getProposal(id) : Promise.resolve(null),
+    getVotes ? getVotes(id) : Promise.resolve([]),
+  ]);
+  return { proposal, votes };
+}
+
+async function buildGovTxCmd(input: GovAction): Promise<BuiltTx> {
+  const s = await settings.get();
+  const provider = await getProvider();
+  const root = mnemonicToRoot(await vault.getMnemonic());
+  touchAutoLock();
+
+  const net = bech32Network(s.network);
+  const keys = accountKeys(root, 0, s.network);
+  const stakeAddress = rewardAddress(keys, net).toString();
+
+  const external = await discoverChain(root, s.network, Role.External, provider);
+  const change = await discoverChain(root, s.network, Role.Internal, provider);
+  const receiveIdx = nextReceiveIndex(external);
+  const changeIdx = nextReceiveIndex(change);
+  const receiveAddress = baseAddressFrom(keys, net, receiveIdx, Role.External);
+  const changeAddress = baseAddressFrom(keys, net, changeIdx, Role.Internal);
+
+  const ownerByAddress = new Map<string, SignerRef>();
+  for (const a of external) ownerByAddress.set(a.address, { role: Role.External, index: a.index });
+  for (const a of change) ownerByAddress.set(a.address, { role: Role.Internal, index: a.index });
+  ownerByAddress.set(receiveAddress, { role: Role.External, index: receiveIdx });
+  ownerByAddress.set(changeAddress, { role: Role.Internal, index: changeIdx });
+  const utxos = await collectUtxos(provider, [...ownerByAddress.keys()]);
+
+  // On-chain truth decides whether delegation needs the stake-key registration cert (+ deposit),
+  // and supplies the withdrawable reward amount for a withdrawal — the UI never guesses these.
+  const needsAccount =
+    input.kind === 'delegate-stake' || input.kind === 'delegate-vote' || input.kind === 'delegate-both' || input.kind === 'withdraw';
+  const getAccount = provider.getAccountInfo?.bind(provider);
+  const account = needsAccount && getAccount ? await getAccount(stakeAddress) : null;
+
+  let action: GovAction = input;
+  if (input.kind === 'delegate-stake' || input.kind === 'delegate-vote' || input.kind === 'delegate-both') {
+    const registered = account ? account.registered || account.active : false;
+    action = { ...input, registered };
+  } else if (input.kind === 'withdraw') {
+    action = { ...input, amount: input.amount ?? account?.withdrawableAmount ?? '0' };
+  }
+
+  const drepHash = keyHash28(drepPublicKey(keys));
+  const tx = buildGovTx(
+    {
+      protocolParameters: await provider.getProtocolParameters(),
+      genesisInfos: await provider.getGenesisInfos(),
+      utxos,
+      changeAddress,
+      pq: s.network === 'quantum-dingo',
+      stakeCredential: Credential.keyHash(keys.stakeKeyHash),
+      drepCredential: Credential.keyHash(drepHash),
+      rewardAddress: rewardAddress(keys, net),
+    },
+    action,
+  );
+
+  // Signers: owners of the selected inputs + any stake / DRep key required by the certificates,
+  // withdrawals or votes (conwayRequiredKeyHashes knows the authorizing hash of each).
+  const utxoByRef = new Map(utxos.map((u) => [u.utxoRef.toString(), u]));
+  const signerByKey = new Map<string, SignerRef>();
+  for (const inp of tx.body.inputs) {
+    const u = utxoByRef.get(inp.utxoRef.toString());
+    const owner = u && ownerByAddress.get(u.resolved.address.toString());
+    if (owner) signerByKey.set(`${owner.role}/${owner.index}`, owner);
+  }
+  const required = conwayRequiredKeyHashes(tx);
+  if (required.has(toHex(keys.stakeKeyHash).toLowerCase())) {
+    signerByKey.set(`${Role.Staking}/0`, { role: Role.Staking, index: 0 });
+  }
+  if (required.has(toHex(drepHash).toLowerCase())) {
+    signerByKey.set(`${Role.DRep}/0`, { role: Role.DRep, index: 0 });
+  }
+
+  const summary = summarizeTx(tx, utxos, new Set(ownerByAddress.keys()));
+  const pending: PendingTx = { id: crypto.randomUUID(), txCbor: toHex(tx.toCborBytes()), signers: [...signerByKey.values()] };
+  await chromeSessionStore.set(PENDING_KEY, pending);
+  return { id: pending.id, summary };
+}
+
 export async function handleWalletCommand(command: WalletCommand): Promise<unknown> {
   switch (command.type) {
     case 'getStatus':
@@ -615,10 +767,21 @@ export async function handleWalletCommand(command: WalletCommand): Promise<unkno
     }
 
     case 'pingProvider': {
-      // Connectivity check for the Settings UI: hit the chain tip with the current provider config.
+      // Connectivity check + connection metadata for the Settings/Dashboard status card: where the
+      // wallet is connected and what the node reports (tip, health, capability/index details).
       const provider = await getProvider();
       if (!provider.getTip) throw new Error(`${provider.name} cannot report a tip`);
-      return provider.getTip();
+      if (provider.getProviderInfo) return provider.getProviderInfo();
+      const t0 = Date.now();
+      const tip = await provider.getTip();
+      return {
+        provider: provider.name,
+        network: provider.network,
+        endpoint: '',
+        tip,
+        latencyMs: Date.now() - t0,
+        health: null,
+      };
     }
 
     case 'buildSend':
@@ -675,6 +838,27 @@ export async function handleWalletCommand(command: WalletCommand): Promise<unkno
 
     case 'resolveHandle':
       return resolveHandleCmd(command.handle);
+
+    case 'getStakeOverview':
+      return stakeOverviewCmd();
+
+    case 'getPools':
+      return poolsCmd(command.page);
+
+    case 'getDReps':
+      return dRepsCmd(command.page);
+
+    case 'getDRepDetail':
+      return dRepDetailCmd(command.drepId);
+
+    case 'getProposals':
+      return proposalsCmd(command.page);
+
+    case 'getProposalDetail':
+      return proposalDetailCmd(command.id);
+
+    case 'buildGovTx':
+      return buildGovTxCmd(command.action);
 
     case 'hwListAccounts':
       return (await hwAccounts.list()).map(hwAccountView);
